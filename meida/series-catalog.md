@@ -5,7 +5,7 @@
 > are loaded under four sources: 11,042 Clio-Infra, 2,526 CDC, 391 Clio-Infra at
 > historical borders, 8 Voteview.
 >
-> **Live API sources are not in here.** FRED, BLS, BIS, Tiingo and the FBI keep
+> **Live API sources are not in here.** FRED, BLS, BIS, ETF prices and the FBI keep
 > their catalogues as files beside their notebooks, feeding the document store.
 > Only sources whose observations are stored need a row in this table, and some
 > catalogues would not fit it anyway — BLS alone is 288,085 series.

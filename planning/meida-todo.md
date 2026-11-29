@@ -158,3 +158,113 @@ Four things to pick up, in this order, and the first three are not the registry:
 specified `rate_type=crude` for the CDC homicide binding; that matches zero rows — the facet
 key is `measure`, and no crude variant is stored. It had been transcribed from a prose
 sentence the database contradicts.
+
+---
+
+## 6. Let `etf_price_series` return a field projection
+
+**Measured 2026-11-29**, while fixing the 1 MiB SSE overflow on yada's ETF path. Optional,
+and yada is already unblocked without it — but it fixes the *cause* rather than working
+around it, and it pays off for every consumer, not just yada.
+
+`ETFPriceRow` has 13 fields and one row serializes to **264 bytes**. One SSE event is
+capped at 1 MiB (`max_event_size` defaults to `1024 * 1024` in `sse_within_origin`,
+`mcp/shared/_httpx_utils.py:163`, and `mcp/client/sse.py:70` does not override it), so a
+single reply holds about **3,970 rows — roughly 15.8 years of daily data**. Past that the
+event is refused.
+
+Almost none of that payload is read. Grepped across yada's `apps/`, `mcp_server/` and
+`api/`, outside the one tool that writes them:
+
+| field | uses |
+| --- | --- |
+| `open`, `high`, `low` | 0 |
+| `adj_open`, `adj_high`, `adj_low`, `adj_volume` | 0 |
+| `div_cash`, `split_factor` | 0 |
+| `volume` | 0 on this path — its six hits are `apps/backtrader/db/trading_db.py`, a separate schema |
+
+The series value is `adj_close`. Trimming a row to `date` + `adj_close` takes it from 264
+to **43 bytes**, so the same 1 MiB holds **24,385 rows — about 97 years of daily data**, a
+6x widening for one argument. Today those twelve unread fields are also written into every
+`time_series_cache` row in yada.
+
+### What to build
+
+Add an opt-in projection to `get_etf_price_series`
+(`meida/mcp_server/server.py:314`):
+
+```python
+fields: list[str] | None = None,   # None = every field, as today
+```
+
+**Opt-in, never a silent narrowing.** Goose and `meida/notebooks/etf/utils.py` call this
+tool directly and may legitimately want OHLCV; and it is a published tool, so a changed
+output shape hits a running Goose with a cached `tools/list`, the same hazard the yada
+migration plan treats carefully for its own renames. Validate the field names against the
+model and report an unknown one rather than dropping it, so a typo is not a silently
+narrower series.
+
+Worth doing at the same time: the FRED tool's `_PAGE` sizing in yada
+(`apps/agentic/agents/data/caching_fred_tool.py:28`) measures ~75 bytes per observation
+against the ETF tool's 264. That asymmetry is entirely field count, and a projection would make
+the two paths comparable.
+
+meida's own notebooks already hit it: the cell in `notebooks/etf/walkthrough.ipynb` that
+fetches `AAPL` from 2010 to the latest day (about 4,200 rows) fails with `Server-sent event
+exceeded the 1048576 byte limit` — found 2026-11-29 while re-running the notebooks after
+§7, and independent of it (the rename does not change the payload).
+
+### Why it is not urgent
+
+yada now windows the date range instead — `_WINDOW_DAYS = 365 * 5` in
+`apps/agentic/agents/data/caching_tiingo_tool.py`, with a `_MAX_WINDOWS` backstop
+mirroring FRED's `_MAX_PAGES`. That is unbounded in range, so no amount of history fails;
+it just carries 6x the bytes it needs on every call. The projection and the windowing are
+complementary, not alternatives: windowing removes the ceiling, the projection removes the
+waste.
+
+Related: §2's move to Streamable HTTP does not make this unnecessary. That client caps SSE
+events too — configurably, as `max_sse_event_size` (`mcp/client/streamable_http.py:482`) —
+so the projection is worth having on either transport.
+
+---
+
+## 7. De-vendor the ETF price tools — DONE in meida
+
+**Done 2026-11-29.** The other half of §7 in [yada-todo.md](yada-todo.md), which has the
+owner's rule in full: Tiingo is the *current* provider, picked because it is free and lets
+development proceed, and nothing may encode it. The rule is now in
+[conventions.md](../conventions.md) and meida's `CLAUDE.md`.
+
+Renamed in one change, with **no alias** — the published names went straight to the neutral
+ones, so meida's code holds no vendor name at all:
+
+| layer | before | after |
+| --- | --- | --- |
+| tools | `tiingo_series_info`, `tiingo_price_series` | `etf_series_info`, `etf_price_series` |
+| published models (schema titles) | `TiingoSeriesInfo`, `TiingoPriceRow`, `TiingoPriceSeries` | `ETFSeriesInfo`, `ETFPriceRow`, `ETFPriceSeries` |
+| client | `TiingoClient`, `TiingoAPIError` (`clients/tiingo.py`) | `ETFDataProvider`, `ETFDataProviderError` (`clients/etf.py`) |
+| wire models | `TiingoMeta`, `TiingoPrice`, `TiingoPriceSeries` | `ETFDataMeta`, `ETFDataPrice`, `ETFDataPriceSeries` (`clients/models/etf.py`) |
+| config | `TIINGO_API_KEY`, `TIINGO_BASE_URL` (with a default URL) | `ETF_DATA_API_KEY`, `ETF_DATA_BASE_URL` (both required, no default) |
+| notebooks, tests | `notebooks/tiingo/`, `test_*tiingo*` | `notebooks/etf/`, `test_*etf*` |
+
+Verified: 917 tests pass; the in-process `tools/list` shows `etf_*` and no `tiingo_*`, and the
+two tools' published schemas contain no vendor name; live calls succeed through the renamed
+variables; the ETF notebooks re-run cleanly except the pre-existing §6 failure. The only
+remaining mentions in meida are documentation naming the current provider (`README.md`,
+`.env.example`) and the configured base URL that `notebooks/etf/mcp.ipynb` prints.
+
+`series_catalog` still holds no ETF rows. When one is added its `retrieval` names
+`etf_price_series`, so the vendor stays out of meida's Postgres without further care.
+
+### Still to do — in yada, and now required
+
+meida no longer serves the old names, so yada's ETF path fails with `Unknown tool` until
+these are updated: `SERIES_SOURCE_SPECS` in `series_fetch.py`, the `by_name[...]` lookups and
+prompt text in `time_series_data_fetcher_agent.py`, and `CachingTiingoTool.name`. A running
+Goose also needs restarting (or the meida extension toggled), since `tools.listChanged` is
+false and it holds the old `tools/list`. See [yada-todo.md](yada-todo.md) §7.
+
+### Related
+
+§6 (the field projection) touches the same tool and is still open.

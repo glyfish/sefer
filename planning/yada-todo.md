@@ -1045,3 +1045,70 @@ Two things to do when that moment arrives, neither of which is a deletion:
 2. **Check `.gitignore`d strays too.** `notebooks/data/.db/fred` is a 224K Chroma store
    left by a notebook run from the wrong working directory — invisible to `git status`, so
    it will survive any amount of source-level tidying.
+
+---
+
+## 7. Finish de-vendoring the ETF data provider
+
+**Started 2026-11-29**, and the half that matters is already done. Tiingo is the *current*
+provider, chosen because it is free and lets development proceed; the owner's rule is that
+nothing may encode it:
+
+> Eventually I will switch to a better data provider or plan. [...] I don't want to add any
+> restriction that may not be valid in the future. [...] Do not reference Tiingo in
+> Postgres. This way the database can survive a change.
+
+### Done: the database no longer names the vendor
+
+The cache namespace was `"tiingo"`, which meant the vendor's name became
+`time_series_cache.source` — a column inside `uq_tsc_source_native_frequency` — plus the
+top-level key of the `metadata` JSONB, the key `metadata_filter` builds its WHERE clauses
+against, and the derived catalogue key merged into `time_series_reports.metadata`. Changing
+provider would have orphaned every cached series and every report's metadata block.
+
+It is now `"etf"`. This turned out to *remove* code rather than add it: every other layer
+already said `etf` and translated at the boundary — `api/main.py` held
+`{"etf": "tiingo", "fred": "fred"}`, `data_info_agent` held `("tiingo", extract_etf_filters)`,
+and `document_agent` accepted `source in ("etf", "tiingo")`. Those translations existed only
+because the storage key carried the vendor, and they are gone.
+
+Changed: `caching_tiingo_tool.source`, `SERIES_SOURCE_SPECS`, `_SOURCE_TTL_DAYS`,
+`_CATALOG_FIELDS`, `_CATALOG`, `_CATEGORY_FIELD`, the three translation sites above, and
+the two affected test modules. 612 tests pass.
+
+**It was free because both databases held zero rows under that namespace** — verified on
+`yada_dev` and `yada`. It stops being free the moment the first ETF series is cached, which
+is why it was not deferred with the rest.
+
+### Deferred: the code objects
+
+Rename to a provider-neutral `ETFDataProvider` shape, so the switch is a one-file change:
+
+| today | after |
+| --- | --- |
+| `CachingTiingoTool` | `ETFDataProviderTool` (or `CachingETFTool`) |
+| `apps/agentic/agents/data/caching_tiingo_tool.py` | `caching_etf_tool.py` |
+| `tests/unit/test_tiingo_price_windowing.py` | `test_etf_price_windowing.py` |
+
+**Now required, not deferred — meida renamed its tools on 2026-11-29**, with no alias, so the
+old names no longer exist and yada's ETF path fails with `Unknown tool` until these change:
+
+- `tiingo_price_series` → `etf_price_series` and `tiingo_series_info` → `etf_series_info`,
+  as dictionary keys and `by_name[...]` lookups in `series_fetch.py` and
+  `time_series_data_fetcher_agent.py`
+- the fetcher agent's prompt text naming `tiingo_price_series`
+- `CachingTiingoTool.name`, which mirrors the upstream name — now `etf_price_series`
+
+Restart Goose (or toggle the meida extension) afterwards: `tools.listChanged` is false, so a
+running Goose still holds the old `tools/list`. The published response models were renamed
+too (`ETFSeriesInfo`, `ETFPriceRow`, `ETFPriceSeries`), which only matters where yada names
+them — a comment in `caching_tiingo_tool.py` cites `TiingoPriceRow`. See §7 of
+[meida-todo.md](meida-todo.md) for the meida side.
+
+### Also found: `alpaca` has the same problem, unfixed
+
+`_SOURCE_TTL_DAYS` in `apps/agentic/db/series_cache.py` carries an `"alpaca"` namespace and
+five `("alpaca", <bar>)` frequency overrides. That is a second vendor name in a source
+namespace, and the same argument applies — but unlike ETF it is entangled with the
+`apps/backtrader` trading schema, so it needs its own look rather than the same sweep. Check
+for rows before assuming it is as free as this one was.

@@ -51,13 +51,19 @@ who owns what.
   `lib/trading` belong to **alef**. navi carries no tests of its own: they live
   with the owner (`alef/tests`). `yada` consumes the library and owns none of it.
 - **The vendor clients live in meida, not navi** — `meida/clients/` holds the
-  FRED, BLS, BIS, Socrata, Tiingo and WONDER clients and their pydantic models.
+  FRED, BLS, BIS, Socrata, ETF and WONDER clients and their pydantic models.
   They were in `navi/lib/clients` while navi was assumed to be the shared home
   for everything; in practice meida is the only consumer (yada and alef import
   none of it), and keeping them in a library shipped to three repos meant a
   change made for meida's interface landed in yada's and alef's dependency.
   They still import `lib.logger`, which is genuinely shared; keys and base URLs
   now come from meida's own `environment.py`.
+- **A stand-in provider is never named in code** — where a data provider is
+  expected to change (today: ETF prices), code, tests, published tool names and
+  database values use a neutral name (`ETFDataProvider`, `etf_*`, `"etf"`), and
+  the provider is chosen only by configuration. Documentation may name the
+  current provider. A vendor name in a tool name or a database value turns a
+  provider switch into a wire break or a data migration.
 - **Develop algorithms on simulated data first** (in `alef`); the matured model
   code then lands in `navi`, and `yada`'s pipeline applies it to *real* data.
   Developing against synthetic data guards against overfitting to the real series.

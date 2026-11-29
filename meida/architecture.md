@@ -33,7 +33,7 @@ graph TB
         RESP["mcp_server/responses/<br/>the published schemas"]
         QRY["cdc_datasets.py + cdc_query.py<br/>named facets → SoQL"]
         DBR["timeseries_source.py<br/>series_catalog.py"]
-        CL["clients/<br/>Fred · Tiingo · Bls · Bis · Cdc"]
+        CL["clients/<br/>Fred · ETF · Bls · Bis · Cdc"]
         WC["clients/wonder.py<br/>offline pulls only"]
         LOAD["db_import/load_*.py<br/>catalog + series loaders<br/>(source-parameterised)"]
     end
@@ -48,7 +48,7 @@ graph TB
 
     subgraph ext["External APIs"]
         FRED["FRED"]
-        TIINGO["Tiingo"]
+        ETF["ETF data provider"]
         BLS["BLS"]
         BIS["BIS SDMX"]
         SOC["CDC Socrata"]
@@ -65,7 +65,7 @@ graph TB
     CL --> ENV
     LOAD --> DB
     LOAD --> WC --> WON
-    CL -->|HTTPS| FRED & TIINGO & BLS & BIS & SOC
+    CL -->|HTTPS| FRED & ETF & BLS & BIS & SOC
 ```
 
 Notebooks reach data **through the MCP server**, not by importing the clients —
@@ -86,7 +86,7 @@ looks like any other tool call.
 | Group | Tools | |
 | --- | --- | --- |
 | FRED | `fred_category_children`, `fred_category_series`, `fred_series_info`, `fred_series_observations`, `fred_series_updates`, `list_releases`, `fred_release_series` | 7 |
-| Tiingo | `tiingo_series_info`, `tiingo_price_series` | 2 |
+| ETF | `etf_series_info`, `etf_price_series` | 2 |
 | BLS | `bls_series_data`, `bls_series_latest`, `bls_popular_series`, `bls_all_surveys`, `bls_survey_info` | 5 |
 | BIS | `bis_dataflows`, `bis_datastructure`, `bis_series_data` | 3 |
 | CDC Socrata | `cdc_discover`, `cdc_categories`, `cdc_tags`, `cdc_dataset_columns`, `cdc_series_data`, `cdc_dataset_facets` | 6 |
@@ -113,10 +113,10 @@ with no provider behind it at all.
 | `mcp_server/cdc_query.py` | Turns facet tokens into SoQL; derives the enums the tool advertises |
 | `mcp_server/timeseries_source.py` + `_models.py` | Reader for the `time_series_source` table (§10) |
 | `mcp_server/series_catalog.py` + `_models.py` | Reader for the `series_catalog` table (§10) |
-| `clients/` | Async vendor clients: `fred.py`, `tiingo.py`, `bls.py`, `bis.py`, `cdc.py`, `wonder.py` |
+| `clients/` | Async vendor clients: `fred.py`, `etf.py`, `bls.py`, `bis.py`, `cdc.py`, `wonder.py` |
 | `clients/models/` | Frozen pydantic models of each vendor's **wire format** |
 | `alembic/`, `alembic.ini` | Migrations for the two tables; the URL comes from `get_meida_db_url()` |
-| `notebooks/{fred,tiingo,bls,bis,cdc,voteview}/` | Three notebooks per source plus a `utils.py` of helpers; CDC keeps its modules in `utils/` and adds `downloads.ipynb` (§9) |
+| `notebooks/{fred,etf,bls,bis,cdc,voteview}/` | Three notebooks per source plus a `utils.py` of helpers; CDC keeps its modules in `utils/` and adds `downloads.ipynb` (§9) |
 | `tests/` | 480 tests over the server, the clients, the response models and the SQL readers (§7) |
 | `requirements.in` / `.txt` | Runtime deps, pip-compiled; includes `-e ../navi` |
 | `requirements-dev.in` / `.txt` | Test-only deps (pytest, pytest-asyncio) |
@@ -268,7 +268,7 @@ contacted.
 
 ## 5. The client pattern
 
-**Five of the six clients** — FRED, Tiingo, BLS, BIS, CDC — share a deliberate
+**Five of the six clients** — FRED, ETF, BLS, BIS, CDC — share a deliberate
 shape:
 
 ```python
@@ -300,7 +300,7 @@ The abstraction is intentionally thin — the providers genuinely differ:
 | Client | Transport | Auth | Payload | Notable |
 | --- | --- | --- | --- | --- |
 | **FRED** | GET, httpx | `api_key` query param, **required** | JSON | `file_type=json` forced on every call |
-| **Tiingo** | GET, httpx | `Authorization: Token` header, **required** | JSON, camelCase | no catalog at all — you arrive knowing the ticker |
+| **ETF** | GET, httpx | `Authorization: Token` header, **required** | JSON, camelCase | no catalog at all — you arrive knowing the ticker |
 | **BLS** | POST (multi-series) + GET, httpx | `registrationkey` in **body**/query, **optional** | JSON in an HTTP-shaped envelope | HTTP 200 on failure; 5xx/transport retried with backoff |
 | **BIS** | GET, httpx | **none** | SDMX-JSON for structure, **CSV** for observations | flat rows grouped into series client-side |
 | **CDC (Socrata)** | GET, httpx | optional `X-App-Token` | JSON, every value a **string** | two hosts — the portal, plus a cross-domain discovery catalog |
@@ -333,7 +333,7 @@ There are **two model layers**, and the boundary between them is the point.
 | **Response models** | `mcp_server/responses/*.py` | be *published* | snake_case, no aliases anywhere, envelope dropped, dates as ISO strings |
 
 Why the split: pydantic's `model_json_schema()` emits **by alias**, so serving a
-wire model straight out of a tool would make Tiingo's `adjClose` and BLS's
+wire model straight out of a tool would make the ETF provider's `adjClose` and BLS's
 `Results` meida's own published contract — sitting beside the snake_case that
 `cdc_series_data` and `timeseries_source_data` already use. The wire models have
 to keep the aliases to parse at all. So the rule is: **the client layer models
@@ -345,7 +345,7 @@ Not every source needs a translation:
 | --- | --- | --- |
 | FRED | full (`responses/fred.py`) | FRED misspells `seriess`; realtime envelope; `date` objects |
 | BLS | full (`responses/bls.py`) | `Results` envelope, camelCase keys, observations three levels down |
-| Tiingo | full (`responses/tiingo.py`) | camelCase on every field of every price row |
+| ETF | full (`responses/etf.py`) | camelCase on every field of every price row |
 | BIS | pass-through + a list wrapper and a reshaped view | wire models are already snake_case, alias-free, envelope-free |
 | CDC Socrata | pass-through + 3 list wrappers | same |
 | stored series | `mcp_server/timeseries_source_models.py` | not a vendor payload at all — meida's own shape |
@@ -370,7 +370,7 @@ Conventions the layers share:
 - **Observations follow one house shape**, set by `timeseries_source_models`:
   `{"date": "YYYY-MM-DD", "value": "<number as string>"}`, ascending, with the
   row retained so the series calendar stays intact. FRED and BLS map onto it.
-  Tiingo is the exception — a day of trading is OHLCV plus its adjusted twin, so
+  ETF prices are the exception — a day of trading is OHLCV plus its adjusted twin, so
   the row keeps its body, but it still carries a `date` field in the same ISO
   form so a price series aligns with a FRED or BLS one without special-casing.
 - **Mappers are pure and total.** `from_*(payload)` performs no I/O, and a
@@ -392,10 +392,10 @@ database required.
 
 | File(s) | Tests | Covers |
 | --- | --- | --- |
-| `test_responses_{fred,bls,tiingo}.py` | 202 | The published models and their mappers — the largest block, because this is what consumers actually see |
+| `test_responses_{fred,bls,etf}.py` | 202 | The published models and their mappers — the largest block, because this is what consumers actually see |
 | `test_server.py` | 32 | Per-tool parameter assembly, the incomplete-observations warning, facet→SoQL wiring, rejection of injection through a facet |
-| `test_{fred,tiingo,bls,bis,cdc,wonder}_client.py` | 54 | Request construction, auth injection, model parsing, error translation |
-| `test_{fred,tiingo,bls,bis,cdc}_models.py` | 34 | Aliases, validators, defaults, immutability |
+| `test_{fred,etf,bls,bis,cdc,wonder}_client.py` | 54 | Request construction, auth injection, model parsing, error translation |
+| `test_{fred,etf,bls,bis,cdc}_models.py` | 34 | Aliases, validators, defaults, immutability |
 | `test_{timeseries_source,series_catalog}_client.py` | 26 | The SQL readers — filters, ordering, counting, staleness |
 | `test_timeseries_builders.py` | 19 | The WONDER D76/D158 splice and the NVSR table → (race, sex) mapping |
 | `test_cdc_catalog.py` | 10 | The catalog registry and build logic in `notebooks/cdc/utils/catalog.py` |
@@ -431,11 +431,11 @@ run resolve identically.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `FRED_API_KEY` | — | required |
-| `TIINGO_API_KEY` | — | required |
+| `ETF_DATA_API_KEY` | — | required |
 | `BLS_API_KEY` | — | optional; raises limits, enables `catalog`/`calculations` |
 | `CDC_API_KEY` | — | optional Socrata **app token**, not a secret key; only raises rate limits |
 | `FRED_BASE_URL` | `https://api.stlouisfed.org/fred` | |
-| `TIINGO_BASE_URL` | `https://api.tiingo.com/tiingo` | |
+| `ETF_DATA_BASE_URL` | — | **required** — deliberately no default, so no provider is named in code; for the current provider, Tiingo, `https://api.tiingo.com/tiingo` |
 | `BLS_BASE_URL` | `https://api.bls.gov/publicAPI/v2` | |
 | `BIS_BASE_URL` | `https://stats.bis.org/api/v1` | no credentials exist for BIS, so there is no key accessor |
 | `CDC_BASE_URL` | `https://data.cdc.gov` | the portal; discovery uses `api.us.socrata.com` and is not configurable |
@@ -500,7 +500,7 @@ rather than queried; its equivalent is `surveys.ipynb` rather than a
 `downloads.ipynb`.
 
 `client.ipynb` earns its place by being redundant: running both is how you see
-what the server translates. Tiingo's wire format is camelCase and its client
+what the server translates. The ETF provider's wire format is camelCase and its client
 carries those as aliases; the MCP tool returns `adj_close` / `div_cash` /
 `split_factor`. It also has a different operational cost — the client notebooks
 need the vendor credential but not a running server, and BIS's needs neither.
@@ -548,7 +548,7 @@ is gitignored.
 | CDC | `wonder.ipynb` | WONDER API | `data/wonder/alcohol_D*.json` | **observations** |
 | Voteview | `downloads.ipynb` → `fetch.py` | `voteview.com` static files | `notebooks/voteview/data/*.csv` | **observations** |
 | Clio-Infra | `downloads.ipynb` → `fetch.py` | `clio-infra.eu` index, workbooks, indicator pages | `notebooks/clio/data/raw/*.xlsx`, `pages/*.html` | **observations** — 11,042 series stored |
-| Tiingo | — none — | — | — | — |
+| ETF | — none — | — | — | — |
 
 Three things this corrects, all of which were believed otherwise:
 
@@ -566,7 +566,7 @@ bot-filtered pull, not re-running a local build. `export_oe_national` also
 streams a ~1.26 GB `oe.series` through there and deletes it unless
 `keep_full=True`.
 
-**Tiingo persists nothing.** It is the only source with no data directory —
+**ETF prices persist nothing.** It is the only source with no data directory —
 purely live-fetch, no catalog. Worth knowing before looking for one.
 
 ### FRED: what the catalog covers, and what it skips

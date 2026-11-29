@@ -3,6 +3,11 @@
 Moves all four repos from the `mcp` 1.x line to 2.x, and replaces the deprecated
 `langchain-mcp-adapters`. Supersedes the "Actions" list in `meida-todo.md` §1.
 
+**Status: COMPLETE — reconfirmed 2026-11-29.** meida and yada run `mcp` 2.3.0 under `mcp>=2,<3`,
+yada uses `langchain[mcp]` and no longer has `langchain-mcp-adapters`, navi accepts `>=1.0,<3`,
+and alef takes no `mcp`. §0 below describes the broken state *before* the upgrade; it is history,
+not the current state.
+
 **Verified 2026-10-11** against the installed packages and the repos. Every API named here was
 read from source, not from documentation.
 

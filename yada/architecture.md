@@ -284,8 +284,9 @@ executes it -- and `promotions`, the audit log of stage changes (`exploratory` -
 `live` -> `retired`), each recording the run that justified the move. Every `runs` row carries
 its `config_id` and a `tier` (`exploratory` runs are disposable; `production` runs back a promoted
 config), so backtest-vs-paper-vs-live comparison is a join on `config_id`; the `trading.*_all`
-views `UNION ALL` the three modes with a `mode` column. `public.price_series` holds reference
-prices. Future domains (e.g. portfolios) follow the same pattern: own schema, same migration
+views `UNION ALL` the three modes with a `mode` column. Nothing this domain owns sits in
+`public`: `price_series` did until 0014 dropped it unwritten, since `public` is the agentic
+surface and a mode's `asset_prices` is the only price record. Future domains (e.g. portfolios) follow the same pattern: own schema, same migration
 chain. The whole schema is one rolled-up alembic revision (`0001_initial_schema`).
 
 **FRED metadata catalogue.** Eight tables (`fred_series`, `fred_category`,

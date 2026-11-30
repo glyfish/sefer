@@ -1090,19 +1090,47 @@ Rename to a provider-neutral `ETFDataProvider` shape, so the switch is a one-fil
 | `apps/agentic/agents/data/caching_tiingo_tool.py` | `caching_etf_tool.py` |
 | `tests/unit/test_tiingo_price_windowing.py` | `test_etf_price_windowing.py` |
 
-**Now required, not deferred — meida renamed its tools on 2026-11-29**, with no alias, so the
-old names no longer exist and yada's ETF path fails with `Unknown tool` until these change:
+### Done: the wire names, because meida removed the old ones
+
+**Done 2026-11-29.** meida renamed its tools in place with no alias, so the old names
+stopped existing and yada's ETF path was already broken before this was written. Changed:
 
 - `tiingo_price_series` → `etf_price_series` and `tiingo_series_info` → `etf_series_info`,
   as dictionary keys and `by_name[...]` lookups in `series_fetch.py` and
   `time_series_data_fetcher_agent.py`
-- the fetcher agent's prompt text naming `tiingo_price_series`
-- `CachingTiingoTool.name`, which mirrors the upstream name — now `etf_price_series`
+- the fetcher agent's prompt text, and `CachingTiingoTool.name` — mirroring the upstream
+  name is *why* an upstream rename reaches yada's own tool identity
+- the live call cells of `notebooks/data/tingo/tiingo_time_series.ipynb`. Its stored
+  outputs were deliberately left alone: rewriting them would fabricate output that no run
+  produced
+- a comment citing `TiingoPriceRow`, now `ETFPriceRow` — a dangling reference otherwise,
+  since the published models were renamed too
 
-Restart Goose (or toggle the meida extension) afterwards: `tools.listChanged` is false, so a
-running Goose still holds the old `tools/list`. The published response models were renamed
-too (`ETFSeriesInfo`, `ETFPriceRow`, `ETFPriceSeries`), which only matters where yada names
-them — a comment in `caching_tiingo_tool.py` cites `TiingoPriceRow`. See §7 of
+**The failure was silent, not `Unknown tool`.** This is worth recording because it is the
+opposite of what the owner's rule asks for, and because the earlier prediction was wrong.
+Neither call site reaches a protocol error:
+
+- `time_series_data_fetcher_agent` guards its binding with `if "…" in by_name`, so a
+  renamed tool is never bound, `wrapped` is still non-empty because FRED bound, no
+  `RuntimeError` fires, and the agent simply loses ETF capability
+- `fetch_series_into_cache` returns `None` after one `logger.warning`, which every caller
+  reads as "no such series"
+
+So a configuration break presents as a missing ticker. The per-tool readiness-check item in
+the ETF plan fixes the first; the second needs to distinguish "unknown source" from "tool
+unavailable", which it currently cannot.
+
+Verified **live against the running meida server** — the first real ETF call in this work,
+everything before it having been against fakes. `tools/list` returns 32 tools including
+`etf_price_series` and `etf_series_info` and no `tiingo_*`;
+`fetch_series_into_cache("etf", "SPY")` fetched **8,516 rows in 7 windows**, 1993-01-29 to
+2026-11-27, ascending, no duplicates, and no year under 200 rows — so no window was
+dropped. It cached as `source='etf'`, `frequency='daily'` (not the `'unknown'` that would
+split the unique key), with the derived catalogue under `metadata.etf`, confirming the
+namespace change against the real database rather than only in code. 612 tests pass.
+
+Restart Goose (or toggle the meida extension) to pick up the new names: `tools.listChanged`
+is false, so a running session still holds the old `tools/list`. See §7 of
 [meida-todo.md](meida-todo.md) for the meida side.
 
 ### Also found: `alpaca` has the same problem, unfixed
@@ -1112,3 +1140,75 @@ five `("alpaca", <bar>)` frequency overrides. That is a second vendor name in a 
 namespace, and the same argument applies — but unlike ETF it is entangled with the
 `apps/backtrader` trading schema, so it needs its own look rather than the same sweep. Check
 for rows before assuming it is as free as this one was.
+
+---
+
+## 8. Trading lives in yada, and is not integrated yet — leave it alone
+
+**Decided 2026-11-29.** yada is trading's home. It has not been integrated, and nothing about
+it should be tidied, wired up or "fixed" until that work starts. This section exists so the
+same observations stop being rediscovered and re-argued.
+
+### Inherited from alef, and not yet integrated
+
+`apps/backtrader/` holds the strategies, `db/trading_db.py` holds the table definitions, and
+`notebooks/trading/` holds the notebooks that drive them. All of it is the right shape. None
+of it runs against this database, because the tables are gone.
+
+**This is not drift.** Drift is two things that were once in sync diverging, and it asks to
+be reconciled. Nothing here was ever in sync: the code arrived from alef during the refactor
+and the work of integrating trading into yada has not been started. The definitions are not a
+stale copy of a live schema — they are the specification of work not yet done, which landed
+here with a transplant rather than being written here.
+
+So the question is never "how did these get out of step" and never "which side is wrong".
+Both are right. Trading is a component of the system whose home is now yada and whose
+integration is still ahead, and when that work starts it brings its own migration, built from
+these definitions.
+
+### What was dropped, and why it is not coming back on its own
+
+The trading domain was created by the initial migration, **never written to in any
+environment**, and dropped when the chain was squashed to `0016_consolidated_schema`:
+
+| | |
+| --- | --- |
+| mode tables | `runs`, `orders`, `trades`, `positions`, `broker`, `analyzers`, `indicators`, `asset_prices` — 8 each in `backtest`, `paper`, `live` |
+| shared | `trading.strategy_configs`, `trading.promotions` |
+| views | the eight `trading.*_all`, each a `UNION ALL` of the three modes with a `mode` column |
+| schemas | `trading`, `backtest`, `paper`, `live` |
+
+26 tables, 8 views, 4 schemas, 0 rows. Verified across all 26 in `yada_dev` before the drop,
+and prod held 0 rows in 29 tables.
+
+`public.price_series` is the one piece **not** waiting for redesign. It was a ticker-keyed
+price cache in the default schema — the only trading table outside the mode and `trading`
+schemas, sitting beside the agentic tables — fed by Yahoo CSVs from a directory that is not
+in the checkout, by a loader commented out at every call site. Its ORM definition,
+`public_tables()`, `public_metadata()`, the `price_series` property and the three
+`insert_price_series` / `insert_yahoo_price_series` / `fetch_price_series` methods were
+removed with it. `time_series_cache` already holds that data per ticker, with a TTL,
+provenance and a `cache_id`.
+
+### Consequences, all known and all acceptable
+
+- **`trading_db.py` describes 26 tables the database does not have.** Inert:
+  `alembic/env.py` sets `target_metadata = None`, so autogenerate never compares the two.
+  The cost is that nothing keeps them in step automatically — accepted knowingly.
+- **The `fetch_*` readers fail against a live database**, as does anything in
+  `notebooks/trading/`.
+- **Four notebooks call `fetch_price_series`, which no longer exists** —
+  `short_zscore_strategy`, `long_short_zscore_strategy`, `long_zscore_strategy` and
+  `zscore_indicator_verification`. They were already dead at that cell: the loader line is
+  commented out and the CSV tree is absent.
+- **`_SOURCE_TTL_DAYS` still carries an `"alpaca"` namespace** plus five
+  `("alpaca", <bar>)` frequency overrides — a vendor name in a source namespace, the same
+  defect §7 fixed for ETF. It is entangled with this code, so it waits for this work.
+
+### Do not raise again
+
+The empty tables, the ORM/database mismatch, the dead notebook cells and the `alpaca`
+namespace are all recorded above. None is a finding. The only thing that changes any of it is
+the trading integration itself, which will bring its own migration — numbered after whatever
+the ETF catalogue takes (§4.2 of
+[yada-etf-catalogue-migration.md](yada-etf-catalogue-migration.md) claims 0017).

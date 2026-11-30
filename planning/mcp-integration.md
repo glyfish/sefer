@@ -457,9 +457,13 @@ Known, deliberately not fixed here.
   raw spelling; meida's response model normalises it to `series`.
 - **`MCP_URL` is set in yada's `.env` and never read** — `constants.py` hardcodes
   it. Silent footgun.
-- **`apps/backtrader` owns a second price store**, `public.price_series`, fed by
-  Yahoo CSVs and keyed `(ticker, date)` with no TTL, no `cache_id` and no
-  metadata. Any generic fetch spine has two consumers, not one.
+- **~~`apps/backtrader` owns a second price store~~** — resolved 2026-11-29.
+  `public.price_series` was keyed `(ticker, date)` with no TTL, no `cache_id` and no
+  metadata, fed by Yahoo CSVs. It held zero rows in every environment and its loader
+  was commented out wherever it was called, so 0014 dropped it rather than designing a
+  fetch spine around a second consumer that had never consumed anything. When trading
+  resumes, whether it reads `time_series_cache` or keeps a store of its own is a live
+  question — but it is now a design decision rather than an inherited table.
 - **`list_releases`** is the only FRED tool without a source prefix.
 - **`timeseries_source`'s argument description omits `clio_historical`**, so a
   model reading the schema will not know it can filter for it. One line.

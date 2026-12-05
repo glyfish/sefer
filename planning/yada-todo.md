@@ -1046,6 +1046,97 @@ Two things to do when that moment arrives, neither of which is a deletion:
    left by a notebook run from the wrong working directory — invisible to `git status`, so
    it will survive any amount of source-level tidying.
 
+### Measured 2026-12-05 — instruction 1, carried out
+
+The table above was assembled by reading, and instruction 1 says not to trust it. This is
+the grep. **The gate has been met**: nothing listens on the REST port, and every route the
+browser calls has an MCP counterpart. So this section is actionable at last — but the
+measurement moved twelve of nineteen entries, and the list is not a delete-set.
+
+**Method.** A static AST import closure from each entry point over the 101 non-test Python
+files, then a three-lens audit of the residue (indirect reachability including tests,
+notebooks, scripts and JS; shared-code leakage a module-level walk misses; and
+per-candidate *parity*), with an adversarial refutation pass on every unanimous verdict.
+
+| entry point | reaches |
+| --- | --- |
+| `mcp_server.server` | 52 |
+| `api.main` | 58 |
+| the four `clients/bin/*` CLIs | 10, all loaders |
+| **reachable only from `api.main`** | **19 — the candidates** |
+| reached by nothing | 19, mostly `apps/backtrader` (§8, dormant by decision) |
+
+There are **no dynamic imports** anywhere — zero hits for `importlib`, `__import__` or
+`getattr` on a module — so the closure is sound. Its one blind spot is that it excluded
+`tests/`, which matters for collateral rather than for liveness.
+
+#### Verdicts
+
+| verdict | files |
+| --- | --- |
+| **delete** (7) | `api/document_router.py`, `search_agent.py`, `etf_data_info_agent.py`, `fred_data_info_agent.py`, `time_series_agent.py`, `plots/time_series_report_agent.py`, `etf/exchange_metadata.py` |
+| **refuted** (3) | `api/main.py`, `orchestrator.py`, `document_agent.py` — legacy, but not deletable as stated |
+| **keep** (4) | `document_loader_agent.py`, `forms.py`, `human_input_node.py`, `pricing.py` |
+| **unclear** (5) | `data_info_agent.py`, `llm_filter_extractor.py`, `query_filters.py`, `linear_agent.py`, `time_series_data_fetcher_agent.py` |
+
+#### Three findings that change the shape of the pass
+
+- **Deleting `html/` breaks the LIVE MCP server.** `mcp_server/server.py:213` sets
+  `PLOT_DIR = ROOT / "html" / "plots"`, and `apps/plots/time_series_plots.py` hardcodes
+  `./html/plots` as the savefig target at five call sites — the path every chart
+  `plot_series` and `plot_report` produce goes through. `html/plots` is **gitignored**, so
+  `git rm -r html/` leaves an untracked directory the server still writes to: it keeps
+  working until the tree is cleaned, then fails as `FileNotFoundError` on every plot. Keep
+  the directory with a `.gitkeep`, or move the path out of `html/` in the same commit.
+- **There are six browser routes, not five.** `/api/series/search` (`api/main.py:734`,
+  called from `html/js/forms.js:301`) was missing from the earlier count. It is backed by
+  `document_agent.search_series_rows`, which is why `document_agent` came back refuted.
+- **One test file aborts the whole suite.** `tests/unit/test_assemble_delegate_output.py`
+  imports the orchestrator; with that module blocked, `pytest --collect-only` reports
+  `Interrupted: 1 error during collection` and collects 637 of 646 — **the run stops**
+  rather than reporting failures. It must go in the same commit, not afterwards.
+
+#### The keeps, with what justifies each
+
+- **`pricing.py` was in neither list** — not a candidate, not an exception — so a
+  reachability-only pass deletes it. §4 names `estimate_cost` as the mechanism for the
+  Goose cost counter and `tests/unit/test_pricing.py` holds 10 live tests. This is §6's own
+  failure mode inverted: not an inherited decision retained, but a decided-and-unbuilt
+  feature whose only implementation looks dead.
+- **`human_input_node.py`**: `grep -rn elicit --include='*.py' .` returns **zero hits**
+  repo-wide. The replacement §6 names does not exist yet.
+- **`document_loader_agent.py`** holds the only code in the repository that clones or pulls
+  a GitHub repo, and `search_code` is live over the corpus it feeds.
+- **`forms.py`** — §6's exception confirmed, and sharper: its only Python caller is
+  `human_input_node.py`, which is also a keep, and `human_in_the_loop.ipynb` step 1
+  exercises the schemas directly.
+
+Also salvage-before-delete: `api/main.py:103-130`, `:309-334` and `:443-466` hold the only
+implementation of per-request tokens, cost and LangSmith trace URL. `mcp_server/` contains
+no reference to `langsmith`, `pricing`, `estimate_cost` or `trace_url`.
+
+#### The order, which the dependency chain forces
+
+One commit per step, test suite green at each:
+
+1. `api/document_router.py` — dead for an unrelated reason: a June 2026 removal missed it,
+   and `document_library/` has not existed since `bbe21c8`, so its one route 404s today.
+2. The three leaf agents: `search_agent`, `etf_data_info_agent`, `fred_data_info_agent`,
+   each with its delegate block removed from its caller.
+3. `time_series_agent` and `plots/time_series_report_agent`, with
+   `tests/unit/test_report_id_guard.py:37-49` and the `## Report Agent` section of
+   `BACKLOG.md`, which is written against the deleted file.
+4. `document_agent` + `orchestrator` + `api/main.py` + the browser UI +
+   `test_assemble_delegate_output.py`, **as one commit** — they are mutually load-bearing,
+   and `_content_to_text` must move rather than die: `mcp_server/server.py:368` reads
+   `result["messages"][-1].content` directly, and a block-list content defeats the
+   div-strip regex at `:294`, leaking a repr into the tool's text.
+5. `exchange_metadata.py`, which only becomes orphaned once steps 2 and 4 remove its two
+   consumers. Its `CURRENCIES` dict has **no** Postgres successor — `etf_seeds.py` supplies
+   `EXCHANGES` only — so whoever deletes it decides whether currency display names return.
+6. Re-run the closure and see what is newly orphaned. The five *unclear* entries are
+   expected to resolve here, since each is reachable only through something above.
+
 ---
 
 ## 7. Finish de-vendoring the ETF data provider

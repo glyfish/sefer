@@ -1212,3 +1212,95 @@ namespace are all recorded above. None is a finding. The only thing that changes
 the trading integration itself, which will bring its own migration — numbered after whatever
 the ETF catalogue takes (§4.2 of
 [yada-etf-catalogue-migration.md](yada-etf-catalogue-migration.md) claims 0017).
+
+---
+
+## 9. Make reports speak both sources, not just FRED
+
+**Scoped 2026-12-05.** The report machinery is already source-agnostic; the surface
+around it is not. This section records what was measured so the design is not re-derived.
+
+### Already works, verified rather than assumed
+
+An ETF-only report builds and plots. Two ETF `cache_id`s through `create_report` gave
+`sources: ['etf']`, a derived `metadata.etf` block carrying `family`, `exchange`,
+`category`, `category_group` and the observation ints, a range of `1993-01-29 -> None`,
+and a two-series comparison chart from `plot_report`. `reports.py` carries `source` as
+data with no FRED branch anywhere.
+
+**The normalisation target already exists: the cache row.** `time_series_cache` and a
+report's stored `time_series_info` entries have the same eight keys —
+`cache_id, source, native_id, title, frequency, observation_start, observation_end,
+metadata` — common columns plus a source-keyed JSONB for what does not generalise. ETF
+rows are fully populated, including the date range: `etf | SPY | daily | 1993-01-29 |
+2026-12-04` sits beside `fred | CPIAUCSL | M | 1947-01-01 | 2026-10-01`. Do not design a
+new common shape; adopt this one, which is what every downstream reader already speaks.
+
+### The actual gap is the create view
+
+`mcp_server/series_picker_app.py` is FRED-bound in four places, three of which are code
+rather than wording:
+
+| leg | state |
+| --- | --- |
+| seeding | **fine** — the host pushes the opener's result via `ui/notifications/tool-result`, so whatever the opener returns is what renders |
+| submit | **unnecessarily bound** — hardcodes `fetch_fred_series`, though both `FredSeries` and `ETFFund` already publish a `fetch_tool` field saying which tool fetches that row. The page has zero occurrences of `fetch_tool` |
+| re-search | bound — proxies `tools/call search_fred` by name, which is what lets an in-page query edit re-render with no model turn |
+| rendering | bound — `series_id` (18 uses, threaded through selection state and dedup), plus `popularity`, `frequency_class` and observation bounds. ETF rows have `symbol`, no popularity, no frequency variation |
+
+`open_create_report_view` therefore carries FRED in its **schema**, not just its prose:
+its arguments are FRED's filter vocabulary (`category`, `frequency`), where ETFs filter on
+`family`, `region`, `exchange`, `category_group`, `currency`.
+
+Direction: give the opener a source argument and let it dispatch; have the page read
+`fetch_tool` off the row rather than naming a tool. A page should never name a tool it
+could read from its data — every rendered App page freezes its HTML into Goose's session
+store permanently, so a frozen copy keeps calling whatever names it was built with.
+
+### The date range in the pick table: blank where unknown
+
+FRED's catalogue has `observation_start` for **854,318 of 854,318** rows. `security` has
+no date column at all, so an ETF row has no range until it is fetched.
+
+**Show it blank for ETF rather than hiding the column.** Populate it by left-joining
+`time_series_cache` on `(source='etf', native_id=symbol)` — yada's own data, no provider
+call, no staleness beyond the TTL. It fills in by use: picking a row fetches it, so the
+range is there next time. Thin today (3 of 32,270) and it grows where the work is.
+
+**Do NOT store provider-sourced dates on `security`.** That is the `fetchable` column of
+§5.1 wearing a different hat: the provider's ticker list covers about 10,016 of the
+32,270 ETFs, so "has a range" would become a fetchability filter by the back door, and
+the value would describe one plan's coverage rather than the fund's life. If
+mostly-blank ever becomes intolerable, populate the **displayed page only**, on demand,
+from `etf_series_info` — bounded, uncached in the schema, and costing latency rather than
+correctness.
+
+### Overlap checking — deferred, the user evaluates for now
+
+**Decided 2026-12-05: surface the ranges, do not act on them yet.**
+
+`create_report` takes `min(starts)` for the report's range and checks nothing else, so a
+report whose members never coexist saves cleanly and plots as disjoint lines with no
+warning. `add_series_to_report` has the same gap in the other direction.
+
+The risk is not theoretical: **95,576 FRED series end before 2020 and 9,781 before 2000**,
+one in 1815, while every ETF starts in the 1990s or later. "1970s inflation against SPY"
+is a natural request that produces two curves sharing no window.
+
+The check is arithmetic on data already in hand at the moment it matters — every member
+is fetched before `create_report` runs, so all bounds are in the cache:
+`overlap = [max(starts), min(ends)]`, empty when `max(starts) > min(ends)`.
+
+When it is automated, two things decide whether it is useful or noise:
+
+- **Report, never refuse.** A disjoint report is sometimes the point — two regimes side
+  by side, or a series and its replacement.
+- **An open end is not an end.** ETF rows and live FRED series run to "latest", so a
+  naive `min(ends)` bounds every live pairing by whichever series updated least recently.
+  SHY's end moved 2026-11-27 to 2026-12-04 on a refetch alone.
+- **Partial overlap matters more than none.** Two series sharing 3 of 40 years are
+  technically fine and practically useless, so report the fraction, not a boolean.
+
+It belongs with `edit_report`'s `clipped` field, which solves the sibling problem of
+narrowing a range until a member leaves the chart. Same family, same shape, do them
+together.

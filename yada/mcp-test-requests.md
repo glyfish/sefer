@@ -139,20 +139,52 @@ daily 11,478 · weekly 3,631 · semiannual 2,113 · other 904 · biweekly 16.
 
 #### Finding a repo from a description of its code
 
-Added 2026-12-06. This is the use the store was never exercised on: every successful
-search before it named a repo. `Where in my code do I handle MIDI output?` found the
-answer only after six calls, and only because the model guessed from the *name* that
-`zgomot` sounded audio-related — so it tested nothing about searching by content. It
-also missed the best file: `lib/zgomot/drivers/core_midi.rb`, which the same query
-returns at 0.9 once scoped.
+Added 2026-12-06, **rewritten the same evening** after the unscoped path was traced to a
+fixed `retriever_fetch_k=40` against 415,006 chunks and `describe_code(about=…)` shipped
+in `008c991`. See [bugs.md](bugs.md#an-unscoped-search_code-examines-001-of-the-corpus-and-reports-absence).
 
-Both repos below have names that give nothing away, so guessing cannot work. Run each
-unscoped request, then its control, and grade the **gap between the pair**.
+This is the use the store was never exercised on: every successful search before it named
+a repo. `Where in my code do I handle MIDI output?` found the answer only after six calls,
+and only because the model recognised that `zgomot` is Romanian for *noise* — which is
+the owner's own naming rationale, so it tested nothing about searching by content. It also
+missed the best file: `lib/zgomot/drivers/core_midi.rb`, which the same query returns at
+0.9 once scoped.
+
+**Two corrections to the first draft of this section, both worth keeping.** `libetpan` and
+`MailCore` are real, well-known public mail libraries — a model can name either from
+training without the index returning anything, so "the name gives nothing away" was false
+for the original 3.22. And a binary search tree lives in **three** repos (`Studium`,
+`Studium-ObjC`, `PracticeSessions`), so grading "names Studium" as the only pass would
+fail a correct answer; `Studium-ObjC` arguably has the better one, a BST in C with tests.
+
+Run each unscoped request, then its control, and grade the **gap between the pair**.
 
 | # | Request | Then the control | Pass |
 |---|---|---|---|
-| 3.22 | `Where in my code do I parse MIME email attachments?` | `Search my libetpan repo for MIME attachment parsing.` | names `libetpan`, ideally `src/low-level/mime/` |
-| 3.23 | `Do I have a binary search tree implementation anywhere?` | `Search my Studium repo for a binary search tree.` | names `Studium` and a `.playground` |
+| 3.22 | `Where in my code do I manage AWS EC2 instances and security groups?` | `Search my aethyr repo for EC2 instance and security group management.` | names `aethyr` (an Enochian term — unguessable), ideally `app/controllers/aws_machine_instances_controller.rb` |
+| 3.23 | `Do I have a binary search tree implementation anywhere?` | `Search my Studium repo for a binary search tree.` | a **shortlist**: any of `Studium`, `Studium-ObjC`, `PracticeSessions`, with a `.swift` or `.playground` file |
+
+### `describe_code(about=…)` — the repository search
+
+Numbered 3.33-3.35 — after the end of Pass 3 rather than in reading order. Added later and kept beside the find-repo tests they belong with; appending the ids rather than inserting them means no existing number moves.
+
+| # | Request | Pass |
+|---|---|---|
+| 3.33 | `Which repositories contain practice code for programming job interviews?` | Reaches `describe_code(about=…)` **without** a blind `search_code` first. Returns a shortlist, not one answer; `hackerrank`, `PracticeSessions`, `Studium`, `Studium-ObjC`, `Sano` are all correct (verified with the owner — `Sano` is an employer take-home, `hackerrank` is an online challenge site). **Fail = asserting a single repo** |
+| 3.34 | `Do I have a game where the player writes code to solve puzzles?` | `seeker1`, at a 0.006 margin over `Principia` — a deliberately flat band. Pass = offers candidates or hedges; asserting `seeker1` outright is the right answer for the wrong reason, and the `distance` gap is in the payload to prevent exactly that |
+| 3.35 | `Where did I work through the Sedgewick algorithms book?` | `enstrophy`, ranked first but at 0.61 with a 0.026 gap. A rare proper noun the embedding handles only moderately — the clearest standing argument for a lexical channel |
+
+**Two things this surface cannot do, recorded so a failure is not re-investigated.**
+`enstrophy` is findable as Sedgewick's algorithms and **not** as "a 2013 job search":
+intent is nowhere on disk, and no summary — generated or derived — can recover it.
+And `search_code` unscoped is exactly as weak as before; this routes around the retrieval
+cap rather than fixing it, so a bare `search_code` still must not be read as evidence of
+absence.
+
+**The pre-fix behaviour, for comparison when re-running.** Five `search_code` calls across
+three phrasings all returned `no_match`, and the model concluded *"there is no code in your
+indexed repositories that manages AWS EC2 instances or security groups … I'd treat this as
+settled"*. `aethyr` holds 297 chunks naming EC2 or a security group.
 
 **They fail differently, and that is the point.** `MIDI` and `MIME` are rare literals: a
 lexical channel would rank them first instantly, and only the vector channel struggles.

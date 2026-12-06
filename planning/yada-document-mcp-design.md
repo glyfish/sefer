@@ -3,6 +3,15 @@
 The interface for exposing the **github** and **research_library** Chroma stores over MCP.
 Those are the two that stay; `fred` and `etf` move to Postgres with the time-series work.
 
+**Amended 2026-12-06 (`008c991`): a third store, `repo_summaries`, and no fifth tool.**
+One document per repository, never chunked, 101 of them. It is not a peer of the other
+two — nothing searches it directly and it has no `search_*`/`describe_*` pair. It exists
+because `search_code` unscoped retrieves a fixed 40 candidates out of 415,006 chunks and
+so reports small repositories as absent (`yada/bugs.md`), and the way out is to pick the
+repository first. `describe_code` gained an `about` parameter that ranks whole
+repositories by what their code does and hands back a `repo` for `search_code`. The
+four-tool count in §1 is unchanged, deliberately: see §2.2 note.
+
 Designed 2026-10-18. Every number here was measured against the live stores and the
 installed `mcp` SDK on that date — nothing is quoted from a spec without checking it.
 Task queue and defect list live in `document-search-tasks.md`; this is the contract.
@@ -66,9 +75,17 @@ async def search_code(
 
 async def describe_code(
     repo: ... = None, ext: ... = None,          # same filters, same descriptions
+    about: Annotated[str, Field(description=
+        "A REPOSITORY SEARCH. Describe what the code does, in a phrase. Returns "
+        "repositories ranked closest first with the opening of each README, not code. "
+        "Use it whenever the repository holding something is not already known, then "
+        "pass the `repo` it names to search_code.")] = None,
 ) -> CodeVocabulary:
-    """What is in the code store: the values available for every filter, under any
-    filters given. `describe_code(repo="zgomot")` answers "what file types are in zgomot"."""
+    """What is in the code store, and which repository holds a thing you can only
+    describe. `describe_code(repo="zgomot")` answers "what file types are in zgomot";
+    `describe_code(about="manages AWS EC2 instances")` answers "which repository is
+    that". Facets are omitted when `about` is given — eight ranked names should not
+    arrive under 101 repository counts."""
 
 
 async def search_research_library(
@@ -204,6 +221,21 @@ against whatever surface the client actually loads.
 There is also a plain naming argument, which is how this surfaced: with one merged tool
 there is no name for the document-search half. A capability you cannot name separately is
 one the interface is not expressing separately.
+
+**Note, 2026-12-06 — `describe_code(about=…)` is a search inside a `describe`, and that is
+consistent.** The rule above is that a merged tool must not carry parameters and result
+fields that are meaningless in one of its modes. `about` does not: it returns the same
+`CodeVocabulary` the tool already returns, with one list populated, and its answer is a
+*repository*, which is what `describe_code` is for — the tool has always been "what values
+exist for the filters", and `about` is a way of asking that question without knowing how to
+spell the value.
+
+Weighed against a fifth tool `search_repos` and rejected on two grounds. A new tool name is
+a permanent cost in every client's context, where a parameter on an existing tool is nearly
+free; and a stale cached `tools/list` degrades more kindly — the parameter is simply absent
+and the tool still works, where an unknown tool name is a hard failure. The caller-facing
+cost is that `about` makes a tool that never touched Chroma open a vector store and an
+embeddings client. The fast path is preserved: with `about` omitted, nothing is opened.
 
 ### 2.3 Why the two stores are separate tools
 

@@ -286,9 +286,10 @@ the description, which is read before the rows are seen.
 
 ---
 
-## `search_code` cannot find a rare literal term without a repo filter
+## An unscoped `search_code` examines 0.01% of the corpus and reports absence
 
-**Status:** open — measured 2026-12-06. **Not a regression:** the owner reports that
+**Status:** mechanism found and a route around it shipped (`008c991`); the retrieval
+cap itself is **open**. Measured 2026-12-06. **Not a regression:** the owner reports that
 past successful use always named a repo, and that this was a far wider request than any
 tried before. The scoped path is healthy and is the one that has always been used; the
 unfiltered global search is a path that had never been exercised, and it is the only one
@@ -307,14 +308,23 @@ search_code("MIDI output", repo="zgomot")  -> ok, 4 hits, best_score 0.9
 
 The answer exists, is a near-perfect match, and the unfiltered search never sees it.
 
-**Not a `k` problem.** Raising the limit retrieves more candidates and changes nothing:
+**The `limit` does not widen the search, and this line is the proof** — read it again
+after the mechanism below:
 
 ```text
 search_code("MIDI output", limit=50)  -> retrieved 40, still 0 hits
 ```
 
-So the chunk is not in the global top 40 by embedding distance. More candidates will not
-reach it.
+Fifty were asked for and **forty** came back, on a store of 415,006 chunks. That is not
+the corpus running out of candidates. `ChromaRAGAgent.__init__` takes
+`retriever_k=8, retriever_fetch_k=40`, and `_build_retriever` passes
+`{"k": k or self._retriever_k, "fetch_k": self._retriever_fetch_k}`. `limit` sets `k`;
+nothing sets `fetch_k`. MMR therefore draws **a fixed 40 nearest neighbours whatever is
+asked for**, then diversifies down to `k`. Raising the limit picks more results out of
+the same forty.
+
+So the original note — "more candidates will not reach it" — was right about the outcome
+and wrong about the cause: there were never more candidates to reach it with.
 
 **Phrasing decides it, and the phrasing that works requires knowing the answer:**
 
@@ -352,18 +362,114 @@ when scoped to zgomot and rejected 10 of 10 unfiltered, on the same query — so
 uniformly harsh; the unfiltered ten were simply not zgomot chunks. Consistent with
 `limit=50` retrieving 40 and still returning none.
 
-**Directions, cheapest first.** (b) is the one to do now, given this is an unexercised
-path rather than a break:
+### The mechanism, in one table
 
-- **(b) Say so in the envelope.** `no_match` on an *unfiltered* search should state that
-  narrowing to a repo frequently succeeds where the global search does not. It is
-  reliably true, it is currently discoverable only by accident, and it costs one string.
-  `search_code`'s description should say the same: name a repo when you can.
-- **(a) Hybrid lexical+vector retrieval** is the real fix and the one the evidence points
-  at — `MIDI` is a rare literal BM25 ranks first instantly. The pattern is already in
-  this codebase: `search_fred` and `search_etf` are Postgres full-text. Larger job.
-- **(c) Question what is in a *code* index.** `.csv` and most `.ipynb` are 62% of the
-  chunks and contribute nothing to a code question, while diluting everything that does.
+`fetch_k` is a constant. The corpus is not.
+
+| search | pool | candidates | share examined |
+| --- | --- | --- | --- |
+| unscoped | 415,006 | 40 | 1 in 10,375 |
+| `repo='aethyr'` | 1,311 | 40 | 1 in 33 |
+| `repo='zgomot'` | 384 | 40 | 1 in 10 |
+
+That single column explains every observation in this entry, including why scoping has
+*always* worked and why nobody noticed for as long as every successful search named a
+repo. It also predicts the failure gets worse as the index grows, with nothing to
+announce it.
+
+### The worse case: it reports absence, confidently
+
+MIDI cost six calls and recovered. The same defect four weeks later did not.
+
+```text
+"where in my code do I manage AWS EC2 instances and security groups?"
+  search_code("EC2 instance security group")   -> no_match
+  search_code("AWS boto3")                     -> no_match
+  search_code("ec2")                           -> no_match
+  search_code("AWS")                           -> no_match
+  search_code("virtual machine ... key pair VPC") -> no_match, best_score 0.15
+```
+
+> "there is no code in your indexed repositories that manages AWS EC2 instances or
+> security groups ... I've now checked this five different ways with consistent results,
+> I'd treat this as settled"
+
+`troystribling/aethyr` is 298 files and **297 indexed chunks naming EC2 or a security
+group**, and its README opens *"a Rails implementation of an Amazon Web Services (AWS)
+management application"*. Scoped to it, **one** call returned the interface classes, the
+ActiveRecord models, the migration and four controllers.
+
+Two things made the recovery impossible rather than merely slow. `no_match` carried no
+next step — `available` is built only from filter values that **failed to resolve**, so a
+search proposing no filter got `available={}`, empty exactly when it was needed. And the
+observed `best_score` of 0.15 is `grade_min_score` to the digit, on a top candidate the
+model described as "pure noise from an unrelated Bayesian stats notebook" — with 43% of
+the store being two notebook repositories, the 40 nearest to any query are notebook
+chunks.
+
+With nothing to work from, the model guessed repository names by how they sounded —
+`virtadm`, `agent_linux` — and missed `aethyr`, an Enochian term with no route to AWS.
+That is the same workaround as the MIDI case, where it reached `zgomot` by translating it
+from Romanian. **It only works when the name happens to leak the contents.**
+
+### Why `.ipynb` is worse than its share suggests
+
+Direction (c) below was a guess when written; it now has evidence.
+`github_document_loader.py:236` uses one `RecursiveCharacterTextSplitter(chunk_size=1028)`
+for every file type, with no notebook handling — the research-library loader got a
+`MarkdownHeaderTextSplitter`, github never did. So notebooks are embedded as **raw
+`.ipynb` JSON**, sliced every 1028 characters:
+
+```json
+{ "cells": [ { "cell_type": "markdown", "metadata": {}, "source": [
+   "# Z-Score Strategy\n", "\n", "The Z-Score strategy is described in ..."
+```
+
+All 191,357 of them carry the same scaffolding vocabulary, so they cluster and sit near
+every query. The prose inside is good and is diluted by its own serialization. The 64,185
+`.csv` chunks are worse still — raw numeric rows (`-6.0000000e+01,-8.00000e-02,...`) with
+no semantic content at all.
+
+### Shipped, `008c991` — a route around it
+
+**(b) is done, and more besides.** `no_match` on an *unfiltered* github search now says
+the search is not evidence of absence and names what to do instead; both descriptions say
+the same. The guard is on the filter, so a **scoped** miss says nothing extra — that is a
+real miss, and sending the caller to find a repository it already named would loop.
+
+What the envelope now points at is a third Chroma store: one summary document per
+repository, built from the clones on disk, **never chunked**. 101 documents, so the same
+`fetch_k=40` covers 39% of them instead of 0.01%. `describe_code` gained `about`, which
+ranks whole repositories by what their code does and returns a `repo` for `search_code`.
+No LLM writes the summaries — the three queries that actually failed are all answered by
+material already on disk, and commit dates are included because five of these repos are
+interview prep from three separate job searches.
+
+Measured after: *"which repositories contain practice code for programming job
+interviews"* went straight to `describe_code(about=…)`, read the distance gap as the
+description asks, and returned five repositories the owner confirmed.
+
+**This routes around the defect; it does not fix it.** `fetch_k` is untouched and an
+unscoped `search_code` is exactly as weak as it was.
+
+**Directions still open, cheapest first.**
+
+- **(d) Scale `fetch_k` with the pool, and drop MMR for similarity.** The actual fix, and
+  nearly free: `_rank` is handed `k` documents in **one** LLM call, so raising `fetch_k`
+  costs HNSW time and no completion tokens. MMR is the wrong search type here — it trades
+  relevance for diversity, which at a large `fetch_k` would return ten chunks from ten
+  unrelated repos. Validate by re-running the five AWS queries above.
+- **(a) Hybrid lexical+vector retrieval** remains the real fix for the rare-literal class
+  — `MIDI`, `EC2` and `BinarySearchTree.swift` are all literals BM25 ranks first
+  instantly. Still the strongest evidence for it: `Principia` (3 files, pendulum
+  notebooks) outranks `Studium` on "binary search tree", and Studium *contains*
+  `BinarySearchTree.swift`. The pattern is already here — `search_fred` and `search_etf`
+  are Postgres full-text.
+- **(c) Question what is in a *code* index**, now with the evidence above. Cheapest first:
+  stop embedding `.csv` at all (15.5%, zero semantic content); then give notebooks their
+  own store **with cell extraction**, which is a different question from the one
+  `search_code` answers. Dropping both leaves 159,464 chunks — 2.6× on its own, and it
+  multiplies with (d) rather than overlapping it.
 
 ---
 

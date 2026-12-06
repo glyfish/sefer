@@ -32,13 +32,21 @@ These are not style preferences — ignore them and the test measures nothing.
 
 ```text
 Reports (3):  Comparison of housing prices and Units Started  [USSTHPI, NAIL, XHB]
-              Crude Oil Prices  [DCOILWTICO, DCOILBRENTEU, DHHNGSP]  ← all 3 EXPIRED
+              Crude Oil Prices  [DCOILWTICO, DCOILBRENTEU, DHHNGSP]
               US Manufacturing Worker Productivity Time Series  [OPHMFG, OUTMS, ULCMFG]
-
-Expired cache rows (7):  etf:QQQ  fred:DCOILBRENTEU  DCOILWTICO  DGS10  DHHNGSP
-                         ICSA  VIXCLS
-Never refreshed by anything below:  fred:DGS10, fred:ICSA
 ```
+
+**Do not trust a written-down list of expired rows — query it.** Most daily series carry
+`ttl_days = 1`, so the set turns over nightly whether or not anyone runs anything, and a
+stale list sends you hunting a bug that is only the clock:
+
+```sql
+SELECT source, native_id, observation_end, expires_at::date
+  FROM time_series_cache WHERE expires_at < now() ORDER BY 1, 2;
+```
+
+`fred:DGS10` and `fred:ICSA` are the two rows nothing in this script refreshes, so they
+are the dependable targets whenever a test needs a genuinely stale row.
 
 ---
 

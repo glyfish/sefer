@@ -8,7 +8,11 @@ deferred decisions) and from the per-store references in this directory.
 
 ## FRED document store contains 19,810 duplicate documents
 
-**Status:** open — confirmed by measurement, not yet fixed.
+**Status:** MOOT 2026-12-06 — the store no longer exists. `.db/fred` (2.4 GB) was
+deleted along with `.db/etf` once the catalogue moved to Postgres and the loaders lost
+their readers (yada `86dd4fd`, `7d9b85c`). Nothing was fixed; the defective artefact
+was retired. Kept because the measurement and the root cause below are the evidence
+behind the last paragraph's rule, which the next store to be built still has to obey.
 
 **The issue.** `.db/fred/chroma.sqlite3` holds **145,679 documents** covering only
 **125,869** distinct `(series_id, category_id)` pairs. **19,810 documents are exact
@@ -90,7 +94,24 @@ so all 2,502 are unique); FRED needs the compound `(series_id, category_id)`.
 
 ## `plot_report` never refreshes a stale series — every chart is the persisted snapshot
 
-**Status:** open — proven against the live server 2026-11-28, not yet fixed.
+**Status:** PARTLY FIXED 2026-12-06 (yada `1e76cfd`) — the symptom is gone on
+`plot_report`; the root cause named below is still there.
+
+**What landed.** `plot_report` now warms the registry before rendering, and
+`render_series_plot` collects both failure modes into `not_refreshed`, which the tool
+turns into a `NOT REFRESHED:` line so a snapshot chart says so. Verified cold: the three
+Crude Oil Prices members advanced 2026-11-24 → 2026-12-01 while DHHNGSP, still inside
+its TTL, was a cache hit. Pinned by `tests/unit/test_plot_refresh_reporting.py`.
+
+**What did not.** That is precisely the "re-export `_ensure_registry` and call it from
+`plot_report`" approach this entry warned against, taken without reading the entry
+first. The gate is still per-call-site, and `get_report_info`
+(`time_series_report_plot_agent.py:450`) still discards the `None` and catches only the
+exception that never comes. The fix below — moving the lazy ensure into
+`fetch_series_into_cache`, or into `MCPToolRegistry` as an `ensure(name)` that connects
+on a miss — remains the right one and is now a smaller job, since the reporting half
+is done. There is no layering obstacle: `MCP_URL` already lives in
+`apps/agentic/core/constants.py`, which the registry can read.
 
 **The issue.** The cache gives each series a TTL from its frequency (daily 1 day,
 weekly 7, monthly 30, quarterly 90, annual 365) and `render_report_plot` is written to
@@ -155,3 +176,69 @@ symptom while leaving the next caller to rediscover it.
 Consider also making the failure visible: `fetch_series_into_cache` returning `None`
 for "the registry has no such tool" is indistinguishable at the call site from "this
 source is unknown", and both are currently swallowed.
+
+---
+
+## A TTL refresh re-downloads the entire series, never the delta
+
+**Status:** open — measured against the live server 2026-12-06.
+
+**The issue.** When a cache entry lapses, the caching tools refetch the whole history
+from the *provider's* coverage start, not from the cached `observation_end`. Nothing in
+either tool reads the existing row to compute a delta. A series one day stale costs the
+same as a series never fetched.
+
+Measured on QQQ, which was **nine days** past its TTL. `_fetch_raw`'s cursor starts at
+`self._coverage(ticker)[0]` — 1999-03-10 for QQQ — and walks in `_WINDOW_DAYS = 365 * 5`
+steps, so meida made six Tiingo calls covering twenty-seven years to recover nine days:
+
+```text
+GET .../tiingo/daily/QQQ/prices?startDate=2009-03-09&endDate=2014-03-08
+GET .../tiingo/daily/QQQ/prices?startDate=2014-03-09&endDate=2019-03-08
+GET .../tiingo/daily/QQQ/prices?startDate=2019-03-09&endDate=2024-03-07
+```
+
+Seven SSE sessions to meida, ~3 s wall clock. `_fetch_raw`'s own docstring states the
+behaviour without arguing for it: *"Fetch the whole price history in `_WINDOW_DAYS`-sized
+date windows."*
+
+FRED does the same thing on a different axis — `caching_fred_tool` pages
+`_PAGE = 5000` from offset 0 — so one `plot_report` of *Crude Oil Prices* past TTL is:
+
+| Series | Observations | Pages |
+| --- | --- | --- |
+| DCOILWTICO | 10,674 | 3 |
+| DCOILBRENTEU | 10,315 | 3 |
+| DHHNGSP | 7,800 | 2 |
+
+Eight pages plus three metadata calls, every time, for data that moved by one day.
+
+**Why this is not simply a bug to fix.** Both providers revise history retroactively,
+so an append-only delta would silently diverge from the source:
+
+- **Tiingo adjusted prices** are rewritten by every split and dividend. Fetching only
+  new rows leaves twenty-seven years of unadjusted closes in the cache, and the error is
+  invisible — the series still plots, just wrong, which is this codebase's worst failure
+  mode and the one `plot_series` exists to prevent.
+- **FRED** revises vintages. GDP's latest quarters move for years after first release.
+
+So the two sources probably do **not** deserve the same answer. FRED's revisions are
+bounded to recent vintages, and `ALFRED` exposes vintage dates, so "refetch the last N
+periods plus the delta" is defensible there. Tiingo offers no split feed on this path,
+so the safe incremental trigger would have to be a change in the adjustment factor,
+which means fetching enough history to detect one.
+
+**Possible directions, cheapest first.**
+
+1. **Stop paying it when nothing changed.** `etf_series_info` / `fred_series_info`
+   already report a coverage end. If that equals the cached `observation_end`, reset the
+   TTL and skip the fetch entirely. Costs one metadata call instead of six windows, and
+   is safe against revisions *only* if the provider's end date moves whenever history
+   does — needs checking per source.
+2. **Delta plus a revision window** for FRED: refetch the trailing N periods and append.
+3. **Leave Tiingo whole** until there is a signal for adjustment changes.
+
+Whatever is chosen, the decision belongs in a comment at `_fetch_raw`, which currently
+documents the *what* and not the *why*, leaving the next reader to assume it is an
+oversight rather than caution.
+

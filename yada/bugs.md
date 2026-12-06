@@ -459,6 +459,25 @@ unscoped `search_code` is exactly as weak as it was.
   costs HNSW time and no completion tokens. MMR is the wrong search type here — it trades
   relevance for diversity, which at a large `fetch_k` would return ten chunks from ten
   unrelated repos. Validate by re-running the five AWS queries above.
+
+  **Scope it to `search()`, not to the class defaults.** Deferred 2026-12-06 after
+  checking the blast radius: `retriever_k=8, retriever_fetch_k=40` live on
+  `ChromaRAGAgent` and **neither `CodeRepoAgent` nor `ResearchLibraryAgent` overrides
+  them**, so a default change also moves `file_chroma_rag_agent` and the conversational
+  graph (`_retrieve` → `_grade_documents`), which no test covers.
+
+  The two halves carry different risk. Raising `fetch_k` is safe everywhere — the
+  research library is 4,875 chunks, so it sits at 1 in 122 and also benefits. Flipping
+  MMR → similarity is **only** right for a search tool returning ranked hits; the graph
+  wants diversity because it is assembling non-redundant context for a generated answer.
+  Thread the retriever settings through `retrieve_chunks` so `search()` gets similarity
+  with a large `fetch_k` and `_retrieve` keeps MMR at 40.
+
+  Measure before/after on four things, or there is no way to tell which half did what:
+  the five AWS queries (the target); `MIDI output` unscoped and scoped to zgomot at 0.9
+  (a known-good that must not regress); one research-library query (the other consumer);
+  and `binary search tree` (whether more candidates fix it, or it still needs (a)). If
+  `fetch_k` alone recovers the AWS queries, leave MMR alone and the risk is zero.
 - **(a) Hybrid lexical+vector retrieval** remains the real fix for the rare-literal class
   — `MIDI`, `EC2` and `BinarySearchTree.swift` are all literals BM25 ranks first
   instantly. Still the strongest evidence for it: `Principia` (3 files, pendulum

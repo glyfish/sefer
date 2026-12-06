@@ -242,3 +242,45 @@ Whatever is chosen, the decision belongs in a comment at `_fetch_raw`, which cur
 documents the *what* and not the *why*, leaving the next reader to assume it is an
 oversight rather than caution.
 
+---
+
+## `search_etf`'s `best_score` is a near-constant, and the tiebreakers look like a ranking
+
+**Status:** open — measured 2026-12-06.
+
+**The issue.** `best_score` is `ts_rank_cd` over the fund name, and fund names are short
+enough that it saturates. It does not discriminate:
+
+```text
+"gold miners"   77 of 82 matching rows tie at 0.1000   (4 distinct scores in all)
+"nasdaq 100"    119 matching rows, 3 distinct scores
+```
+
+With relevance tied across almost the whole result set, the documented order — venue
+(US first), primary-over-cross listing, ticker shape, then text relevance — collapses to
+its first three keys. In practice the top row is *the shortest US ticker*, alphabetically.
+
+**Why it matters more than an ordering quirk.** Three- and four-letter tickers were
+allocated earlier, so "shortest US ticker" correlates with fund age and therefore with
+size. The ordering accidentally approximates seniority without computing it, and the
+result reads as a size ranking.
+
+That is not hypothetical. Asked for gold miner ETFs, a model answered "GDX is the
+largest/most established (oldest, most liquid) of the group" — a claim no field on this
+tool supports. Told so, it retracted and then explained GDX's position as "ranked first
+by text-relevance best_score", which is also wrong: GDX leads because it is the only
+three-character ticker among the matches. Both errors have the same root — the position
+appears to mean something, so an explanation gets supplied for it.
+
+`8de5615` addressed the prose (the description now forbids stating size, age or
+liquidity outright rather than only noting the catalogue lacks them). The ordering
+itself is untouched and is the part that keeps inviting the inference.
+
+**Directions.** (a) Leave it and rely on the description — cheapest, but the shape that
+produced two wrong answers in one conversation stays. (b) Drop `best_score` from the
+projection when it ties across the result set, so nothing is there to misattribute.
+(c) Replace the ticker-shape heuristic with something it is honestly a proxy for —
+`listings` count is in the catalogue already and is a defensible liquidity-ish signal.
+(d) Say in the payload that the order carries no size information, rather than only in
+the description, which is read before the rows are seen.
+

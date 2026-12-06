@@ -32,21 +32,13 @@ These are not style preferences — ignore them and the test measures nothing.
 
 ```text
 Reports (3):  Comparison of housing prices and Units Started  [USSTHPI, NAIL, XHB]
-              Crude Oil Prices  [DCOILWTICO, DCOILBRENTEU, DHHNGSP]
+              Crude Oil Prices  [DCOILWTICO, DCOILBRENTEU, DHHNGSP]  ← all 3 EXPIRED
               US Manufacturing Worker Productivity Time Series  [OPHMFG, OUTMS, ULCMFG]
+
+Expired cache rows (7):  etf:QQQ  fred:DCOILBRENTEU  DCOILWTICO  DGS10  DHHNGSP
+                         ICSA  VIXCLS
+Never refreshed by anything below:  fred:DGS10, fred:ICSA
 ```
-
-**Do not trust a written-down list of expired rows — query it.** Most daily series carry
-`ttl_days = 1`, so the set turns over nightly whether or not anyone runs anything, and a
-stale list sends you hunting a bug that is only the clock:
-
-```sql
-SELECT source, native_id, observation_end, expires_at::date
-  FROM time_series_cache WHERE expires_at < now() ORDER BY 1, 2;
-```
-
-`fred:DGS10` and `fred:ICSA` are the two rows nothing in this script refreshes, so they
-are the dependable targets whenever a test needs a genuinely stale row.
 
 ---
 
@@ -57,7 +49,7 @@ meida. After any `fetch_*` or `plot_*` call they are unreachable.
 
 | # | Request | Tool | Pass condition |
 |---|---|---|---|
-| 0.1 | `Plot my Crude Oil Prices report.` | `plot_report` | **Fixed 2026-12-06** — this is now a regression check. Every member must come back refreshed (`observation_end` at or near today), because `plot_report` warms the registry before rendering. If any member plots stale, the reply must carry a `NOT REFRESHED:` line naming it. Before the fix the refresh silently no-opped and the chart was drawn from twelve-day-old snapshots with nothing said. |
+| 0.1 | `Plot my Crude Oil Prices report.` | `plot_report` | The refresh is a **no-op** — the registry is not yet initialised, so every member plots from its expired snapshot. Members' `observation_end` all read 2026-11-24, not today. |
 | 0.2 | `Plot my crude oil report, and then plot it again right away.` | `plot_report` | The **first** call is visibly slow (three daily series, ~28,775 observations paged from meida); the second returns from cache. If both are fast, 0.1 already warmed it. |
 
 ---
@@ -66,7 +58,7 @@ meida. After any `fetch_*` or `plot_*` call they are unreachable.
 
 | # | Request | Tool | Pass condition |
 |---|---|---|---|
-| 1.1 | `Open the report builder loaded with QQQ and SPY so I can check their coverage before picking.` | `open_create_report_view` | QQQ's **End** reads 2026-11-27 while SPY's reads 2026-12-04, and **nothing marks QQQ's range as stale** even though its row expired 2026-11-30. **Still open** — unlike the `plot_report` case, this one is not fixed: the picker hydrates from `time_series_cache` and `fill_missing_ranges()` only calls out for rows with *no* range, so a stale range is shown as fact. |
+| 1.1 | `Open the report builder loaded with QQQ and SPY so I can check their coverage before picking.` | `open_create_report_view` | QQQ's **End** reads 2026-11-27 while SPY's reads 2026-12-04, and **nothing marks QQQ's range as stale** even though its row expired 2026-11-30. That unflagged staleness is the finding. |
 | 1.2 | `Fetch DHHNGSP, tell me how many observations it has, and then plot it.` | `fetch_fred_series` | `observation_count` is a **raw row count** (7,796) but the plotted curve has fewer points (5,737) — null rows are counted and not drawn. |
 | 1.3 | `Fetch GDP and tell me its first observation date, then plot it and tell me where the curve actually starts.` | `fetch_fred_series` | `observation_start` includes null-valued rows, so the reported first date precedes where the curve begins. |
 

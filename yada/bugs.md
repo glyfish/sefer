@@ -284,3 +284,70 @@ projection when it ties across the result set, so nothing is there to misattribu
 (d) Say in the payload that the order carries no size information, rather than only in
 the description, which is read before the rows are seen.
 
+---
+
+## `search_code` cannot find a rare literal term without a repo filter
+
+**Status:** open — measured 2026-12-06.
+
+**The issue.** The tool's own use case — "where in my code do I handle X" — fails for
+exactly the terms it should be best at. Asked where MIDI output is handled, an
+unfiltered search returns nothing; the same query scoped to one repo returns the MIDI
+driver at the top score:
+
+```text
+search_code("MIDI output")                 -> no_match, 0 hits, retrieved=10, best_score 0.0
+search_code("MIDI output", repo="zgomot")  -> ok, 4 hits, best_score 0.9
+                                              top: lib/zgomot/drivers/core_midi.rb
+```
+
+The answer exists, is a near-perfect match, and the unfiltered search never sees it.
+
+**Not a `k` problem.** Raising the limit retrieves more candidates and changes nothing:
+
+```text
+search_code("MIDI output", limit=50)  -> retrieved 40, still 0 hits
+```
+
+So the chunk is not in the global top 40 by embedding distance. More candidates will not
+reach it.
+
+**Phrasing decides it, and the phrasing that works requires knowing the answer:**
+
+```text
+"MIDI output"       -> 0 hits
+"core_midi driver"  -> 2 hits at 0.4, README only, not the driver file
+"Zgomot Midi Note"  -> 7 hits at 0.9, top lib/zgomot/midi.rb
+```
+
+A user who already knows the module is called `Zgomot::Midi` gets a perfect answer. A
+user asking the question the tool exists to answer gets nothing.
+
+**Root cause: corpus imbalance against a pure vector channel.** zgomot is **384 chunks
+of 415,006 — 0.093%** of the index, and the index is dominated by material with no
+lexical relationship to code:
+
+| ext | chunks | share |
+| --- | --- | --- |
+| `.ipynb` | 191,357 | 46.1% |
+| `.csv` | 64,185 | 15.5% |
+| `.txt` | 39,255 | 9.5% |
+| `.py` | 14,780 | 3.6% |
+
+Against 191k notebook chunks and 64k CSV chunks, the nearest neighbours of "MIDI output"
+are noise. There is **no lexical channel** — `MIDI` is a rare, high-signal literal token
+that BM25 would rank first instantly, and nothing in the pipeline uses it.
+
+**What it costs.** Observed: six tool calls and ~80,000 tokens to answer a question that
+one correctly-phrased call answers. The model recovered by reading repo *names* from
+`describe_code` and guessing which sounded audio-related — a workaround that needs the
+answer in advance and does not generalise.
+
+**Directions.** (a) A hybrid lexical+vector retriever is the real fix and the one the
+evidence points at; the catalogue tools already use Postgres full-text, so the pattern
+is in the codebase. (b) Failing that, have `no_match` on an unfiltered search say that
+scoping to a repo often succeeds where the global search does not, since that is
+reliably true and currently only discoverable by accident. (c) Consider whether `.csv`
+and much of `.ipynb` belong in a *code* index at all — they are 62% of it and contribute
+nothing to a code question.
+

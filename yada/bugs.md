@@ -288,12 +288,16 @@ the description, which is read before the rows are seen.
 
 ## `search_code` cannot find a rare literal term without a repo filter
 
-**Status:** open — measured 2026-12-06.
+**Status:** open — measured 2026-12-06. **Not a regression:** the owner reports that
+past successful use always named a repo, and that this was a far wider request than any
+tried before. The scoped path is healthy and is the one that has always been used; the
+unfiltered global search is a path that had never been exercised, and it is the only one
+that fails. Severity is therefore "an untested limit found", not "a working tool broke".
 
-**The issue.** The tool's own use case — "where in my code do I handle X" — fails for
-exactly the terms it should be best at. Asked where MIDI output is handled, an
-unfiltered search returns nothing; the same query scoped to one repo returns the MIDI
-driver at the top score:
+**The issue.** Unscoped, the tool's headline use case — "where in my code do I handle
+X" — fails for exactly the terms it should be best at. Asked where MIDI output is
+handled, an unfiltered search returns nothing; the same query scoped to one repo returns
+the MIDI driver at the top score:
 
 ```text
 search_code("MIDI output")                 -> no_match, 0 hits, retrieved=10, best_score 0.0
@@ -343,11 +347,21 @@ one correctly-phrased call answers. The model recovered by reading repo *names* 
 `describe_code` and guessing which sounded audio-related — a workaround that needs the
 answer in advance and does not generalise.
 
-**Directions.** (a) A hybrid lexical+vector retriever is the real fix and the one the
-evidence points at; the catalogue tools already use Postgres full-text, so the pattern
-is in the codebase. (b) Failing that, have `no_match` on an unfiltered search say that
-scoping to a repo often succeeds where the global search does not, since that is
-reliably true and currently only discoverable by accident. (c) Consider whether `.csv`
-and much of `.ipynb` belong in a *code* index at all — they are 62% of it and contribute
-nothing to a code question.
+**It is the retriever, not the ranker.** The same ranker accepted 4 of 10 candidates
+when scoped to zgomot and rejected 10 of 10 unfiltered, on the same query — so it is not
+uniformly harsh; the unfiltered ten were simply not zgomot chunks. Consistent with
+`limit=50` retrieving 40 and still returning none.
+
+**Directions, cheapest first.** (b) is the one to do now, given this is an unexercised
+path rather than a break:
+
+- **(b) Say so in the envelope.** `no_match` on an *unfiltered* search should state that
+  narrowing to a repo frequently succeeds where the global search does not. It is
+  reliably true, it is currently discoverable only by accident, and it costs one string.
+  `search_code`'s description should say the same: name a repo when you can.
+- **(a) Hybrid lexical+vector retrieval** is the real fix and the one the evidence points
+  at — `MIDI` is a rare literal BM25 ranks first instantly. The pattern is already in
+  this codebase: `search_fred` and `search_etf` are Postgres full-text. Larger job.
+- **(c) Question what is in a *code* index.** `.csv` and most `.ipynb` are 62% of the
+  chunks and contribute nothing to a code question, while diluting everything that does.
 

@@ -932,6 +932,36 @@ add the check.
 `resync` that notices FRED has retired a family should be able to act on it without a person
 assembling five signals by hand.
 
+### Status 2026-12-05 — the file hand-off is gone on yada's side
+
+The thing this section was raised about is now actually removed, not just superseded.
+
+- `fred_catalogue.build()` and its four YAML readers (`source_files`, `_load_yaml`,
+  `iter_source`, `read_source`) are deleted — yada `7d9b85c`, 141 lines. What survives in
+  that module is only what had nowhere else to live: `frequency_class` and
+  `currency_cutoffs`, which `fred_discovery` calls on every series it writes, and
+  `_engine`, shared by both collection scripts and `fred_subcategory`.
+- The constants that named the two retired Chroma collections went with them —
+  `FRED_DB_NAME`/`FRED_COLLECTION_NAME`/`FRED_LOCAL_PATH` in `7d9b85c`,
+  `ETF_DB_NAME`/`ETF_COLLECTION_NAME` in `08c5838`. Both pairs had zero readers.
+- Off the disk: `clients/fred/` (207 MB), `.db/fred` (2.4 GB), `.db/etf` (1.3 GB). All
+  three were gitignored and untracked, so no commit records their removal.
+- yada's README now documents the two collection scripts and names the three FRED layers
+  — FRED's own categories, the derived `fred_subcategory` level, and the series — because
+  conflating them is the recurring mistake.
+
+**Still open: meida's half.** The exporter that produced the YAML is intact there
+(`notebooks/fred/utils.py`, 144 of 454 lines) along with 206 MB of `series_data/`. The
+file list is written up in [`meida-fred-export-removal.md`](meida-fred-export-removal.md)
+and is **not** a pure deletion: the eight `categories/*.ipynb` notebooks turned out to be
+hand-written explorations of FRED's category tree that merely *end* with an export call,
+so retiring the exporter means editing nine notebooks rather than deleting them. That
+document's Option A keeps the category walk and drops only the 206 MB series stage.
+
+**Dead reference to fix whichever option is taken:** meida's `utils.py` lines 102–104
+still say the YAML files "are what yada's `fred_document_loader` reads". That loader no
+longer exists.
+
 ---
 
 ## 6. Remove the legacy stack — after the migration, not before

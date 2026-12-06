@@ -268,3 +268,45 @@ false and it holds the old `tools/list`. See [yada-todo.md](yada-todo.md) §7.
 ### Related
 
 §6 (the field projection) touches the same tool and is still open.
+
+---
+
+## 8. Retire the FRED YAML export — awaiting a decision
+
+**Found 2026-12-05 while removing yada's side. Nothing in meida has been edited.**
+
+`notebooks/fred/utils.py` holds a two-stage exporter that crawls FRED's category tree over
+the MCP server and writes YAML: `find_leaf_categories()` → `category_data/` (204 KB), then
+`export_finance_category_series()` → `series_data/` (206 MB). Those files were copied into
+yada's `clients/fred/` and read by `fred_catalogue.build()` into Chroma.
+
+**The exporter now has no consumer.** yada collects the catalogue straight from the FRED
+API into Postgres (`fred_discovery.py`, driven by `clients/bin/fred_metadata.py`);
+`build()`, its four readers and the Chroma collection are deleted in `7d9b85c`/`08c5838`,
+and `clients/fred/` is off the disk.
+
+The file list, the line numbers and three options are written up in
+[`meida-fred-export-removal.md`](meida-fred-export-removal.md). The shape to know before
+reading it: the eight `categories/*.ipynb` notebooks are **not** export drivers — each is a
+hand-written exploration of FRED's category tree that happens to end with a
+`find_leaf_categories()` call, and `finance.ipynb` alone is 41 code cells. Deleting them to
+retire the exporter would throw away the mapping work. `series/series_info.ipynb` is the
+opposite: nothing but the driver.
+
+| | Scope | Cost |
+| --- | --- | --- |
+| **A** (recommended) | Drop the 206 MB series stage only; keep the category walk, which is a general-purpose utility over `fred_category_children` | −71 lines, 1 notebook deleted, 2 files edited |
+| **B** | Retire the whole exporter | −144 lines, but nine notebooks edited to remove one function, and the category walk has to be rewritten if ever wanted again |
+| **C** | Documentation only | Leaves a 206 MB generator that looks live |
+
+Both output directories are gitignored and **stay on disk** either way — the user kept them
+when yada's copies were deleted.
+
+Out of scope for all three: `fred_category_children` and `fred_category_series` in
+`mcp_server/server.py` stay. The export was their only programmatic consumer, but
+`mcp.ipynb` and `walkthrough.ipynb` exercise both as tool demos and they are a published
+MCP surface. Narrowing that is a separate decision.
+
+**Verification:** nothing under `tests/` references either function (checked — no hit
+outside `notebooks/` and `README.md`), so meida's suite is unaffected, which also means it
+does not protect these edits. The notebooks are the only check that matters.

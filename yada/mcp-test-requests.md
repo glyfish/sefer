@@ -176,20 +176,20 @@ baseline for the `no_match` envelope change in
 
 | # | Request | Covers |
 |---|---|---|
-| 3.22 | `Fetch SPY, then plot that cached copy together with UNRATE, and tell me which series comes first in the key table.` | `plot_series(cache_ids + series_ids)` and their ordering |
-| 3.23 | `Plot the fixed housing affordability index FIXHAI between 1990 and 1995.` | `date_from` + `date_to` |
-| 3.24 | `Plot SPY and QQQ together and title it "Index trackers".` | `tickers` + `title` |
+| 3.24 | `Fetch SPY, then plot that cached copy together with UNRATE, and tell me which series comes first in the key table.` | `plot_series(cache_ids + series_ids)` and their ordering |
+| 3.25 | `Plot the fixed housing affordability index FIXHAI between 1990 and 1995.` | `date_from` + `date_to` |
+| 3.26 | `Plot SPY and QQQ together and title it "Index trackers".` | `tickers` + `title` |
 
 ### Reports
 
 | # | Request | Covers | Destructive |
 |---|---|---|---|
-| 3.25 | `Save a report called 'Labor and Equity Snapshot' holding UNRATE and SPY, described as unemployment against the S&P 500 tracker, starting 2015-08-19, tagged labor and equity, with a note that it's a smoke test.` | all 7 `create_report` fields | ✎ |
-| 3.26 | `Add ICSA to my Labor and Equity Snapshot report.` | `add_series_to_report` | ✎ |
-| 3.27 | `Add HOUST to the Labor and Equity Snapshot report but don't widen the date range.` | `extend_date_range=false` — the non-default branch. Default is **true**, because a report's range clips its series on plot | ✎ |
-| 3.28 | `Take icsa off my Labor and Equity Snapshot report.` | `remove_series_from_report` (lower case) | ✎ |
-| 3.29 | `Make a note on my Labor and Equity Snapshot report that the Brent snapshot is stale.` | `set_report_metadata(note)` | ✎ |
-| 3.30 | `Rename 'Labor and Equity Snapshot' to 'Rates and Risk', change the description to 'ten-year yield beside the VIX', set it to run from 2010-01-01 with no end date, tag it rates and risk, and note that this one is the smoke test.` | all 6 `update_report` fields in one call | ✎ |
+| 3.27 | `Save a report called 'Labor and Equity Snapshot' holding UNRATE and SPY, described as unemployment against the S&P 500 tracker, starting 2015-08-19, tagged labor and equity, with a note that it's a smoke test.` | all 7 `create_report` fields | ✎ |
+| 3.28 | `Add ICSA to my Labor and Equity Snapshot report.` | `add_series_to_report` | ✎ |
+| 3.29 | `Add HOUST to the Labor and Equity Snapshot report but don't widen the date range.` | `extend_date_range=false` — the non-default branch. Default is **true**, because a report's range clips its series on plot | ✎ |
+| 3.30 | `Take icsa off my Labor and Equity Snapshot report.` | `remove_series_from_report` (lower case) | ✎ |
+| 3.31 | `Make a note on my Labor and Equity Snapshot report that the Brent snapshot is stale.` | `set_report_metadata(note)` | ✎ |
+| 3.32 | `Rename 'Labor and Equity Snapshot' to 'Rates and Risk', change the description to 'ten-year yield beside the VIX', set it to run from 2010-01-01 with no end date, tag it rates and risk, and note that this one is the smoke test.` | all 6 `update_report` fields in one call | ✎ |
 
 ---
 

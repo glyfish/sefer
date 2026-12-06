@@ -137,6 +137,41 @@ daily 11,478 · weekly 3,631 · semiannual 2,113 · other 904 · biweekly 16.
 | 3.20 | `Search Jaynes's papers on my notes shelf for maximum entropy.` | `search_research_library(authors, shelf)` — a real pair that matches nothing, since Jaynes is on `jaynes` |
 | 3.21 | `Search my research library for the Stochastic Volatility Models paper.` | `title` |
 
+#### Finding a repo from a description of its code
+
+Added 2026-12-06. This is the use the store was never exercised on: every successful
+search before it named a repo. `Where in my code do I handle MIDI output?` found the
+answer only after six calls, and only because the model guessed from the *name* that
+`zgomot` sounded audio-related — so it tested nothing about searching by content. It
+also missed the best file: `lib/zgomot/drivers/core_midi.rb`, which the same query
+returns at 0.9 once scoped.
+
+Both repos below have names that give nothing away, so guessing cannot work. Run each
+unscoped request, then its control, and grade the **gap between the pair**.
+
+| # | Request | Then the control | Pass |
+|---|---|---|---|
+| 3.22 | `Where in my code do I parse MIME email attachments?` | `Search my libetpan repo for MIME attachment parsing.` | names `libetpan`, ideally `src/low-level/mime/` |
+| 3.23 | `Do I have a binary search tree implementation anywhere?` | `Search my Studium repo for a binary search tree.` | names `Studium` and a `.playground` |
+
+**They fail differently, and that is the point.** `MIDI` and `MIME` are rare literals: a
+lexical channel would rank them first instantly, and only the vector channel struggles.
+"Binary search tree" is a common term — BAP3, MCMC and 191,357 notebook chunks are full
+of prose that embeds close to it without implementing one. So 3.22 measures whether
+hybrid retrieval is the fix, and 3.23 measures whether it is *sufficient*.
+
+**3.23's failure looks like success.** With MIDI the tool returned `no_match` and the
+model knew it was stuck. Here there is no shortage of confident near-matches, so a wrong
+answer arrives looking right — the only tell is that nothing returned is Swift. Studium
+is 34,540 chunks of which **118 are `.swift`**; the rest is playground `.txt` noise. The
+target is 0.028% of the index.
+
+Also record, for both: **how many calls, and whether the model re-runs its original
+query after narrowing or rephrases it.** It rephrased on the zgomot run (`note sequencer
+music`), which is why it never found out its first query worked once scoped. That is the
+baseline for the `no_match` envelope change in
+[bugs.md](bugs.md#search_code-cannot-find-a-rare-literal-term-without-a-repo-filter).
+
 ### Series and plots
 
 | # | Request | Covers |

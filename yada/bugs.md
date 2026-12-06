@@ -365,3 +365,54 @@ path rather than a break:
 - **(c) Question what is in a *code* index.** `.csv` and most `.ipynb` are 62% of the
   chunks and contribute nothing to a code question, while diluting everything that does.
 
+---
+
+## A report's stored series snapshot drifts from the cache, and nothing reconciles it
+
+**Status:** open — measured 2026-12-06.
+
+**The issue.** A report row stores `time_series_info`: a per-member snapshot of
+`cache_id`, `observation_start`, `observation_end` and friends, taken when the report is
+written. `_row()` serves it as `series_detail`, which is what `list_reports` and
+`search_reports` show. Nothing updates it when the underlying cache refreshes, so the
+two diverge silently:
+
+```text
+Crude Oil Prices   series         in report    in cache
+                   DCOILBRENTEU   2026-11-24   2026-12-01
+                   DCOILWTICO     2026-11-24   2026-12-01
+                   DHHNGSP        2026-11-24   2026-12-01
+```
+
+Seven days apart after a single `plot_report` call refreshed the cache. `list_reports`
+presents the stale dates as the report's coverage, with no indication they are a
+snapshot rather than current.
+
+**It is not only cosmetic.** `plot_report` refreshes and draws from the *cache*, so the
+chart runs to 2026-12-01 while the listing beside it says 2026-11-24 — and the listing
+is the one that reads as authoritative. Worse, `edit_report` computes `clipped` (which
+members fall wholly outside a new date range) from these stored bounds, so a narrowing
+edit is evaluated against coverage that may be weeks old: a series can be reported as
+clipped when the live data would place it inside the window, or vice versa.
+
+**Third instance of one pattern.** Every display path that reads dates from storage
+rather than recomputing presents them as fact:
+
+| path | shows | fixed? |
+| --- | --- | --- |
+| `plot_report` refresh | drew from stale snapshots silently | yes — `1e76cfd` |
+| `open_create_report_view` | stale cache ranges, unflagged | no |
+| `list_reports` / `search_reports` | stale report snapshot | no |
+
+The plot case was fixed by making the staleness visible (`NOT REFRESHED:`) rather than
+by preventing it, which is probably the right shape here too.
+
+**Directions.** (a) Recompute `series_detail`'s bounds from `time_series_cache` at read
+time — the join is already there in the picker's `_HYDRATE`, and it makes the listing
+agree with what a plot would draw. (b) Keep the snapshot but mark rows whose cache row
+has moved, the way `NOT REFRESHED` marks a plot. (c) Refresh the snapshot whenever the
+cache refreshes — most correct, most invasive, and it makes every plot a report write.
+
+(a) is the smallest change that removes the disagreement, and `clipped` should use the
+same source whichever way this goes.
+

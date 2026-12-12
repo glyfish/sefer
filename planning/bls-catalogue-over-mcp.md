@@ -184,7 +184,7 @@ resumable walk ledger).
   carries three fields where the catalogue needs ten, including the
   change-detection stamps. Any design that drops them loses the ability to skip
   unchanged surveys.
-- **Metadata coverage is partial.** [yada-todo.md](yada-todo.md) records that
+- **Metadata coverage is partial.** [../yada/yada-todo.md](../yada/yada-todo.md) records that
   BLS's `Catalog` block gives `survey_name`, `seasonality` and
   `measure_data_type`, and the rest is positionally encoded in the series id,
   needing a per-survey decoder that does not exist.

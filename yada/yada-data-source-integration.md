@@ -4,7 +4,7 @@ Implementation plan for the order the owner set on 2026-12-06: **BIS, BLS, FBI f
 (well-defined models, FRED-shaped), **CDC next** (three components), **clio and voteview
 last** (file downloads loaded into Postgres, like NVSR and WONDER).
 
-Companion to [mcp-integration.md](mcp-integration.md), which holds the route taxonomy,
+Companion to [../planning/mcp-integration.md](../planning/mcp-integration.md), which holds the route taxonomy,
 the topic-id contract and the per-source hazards. That document proposes a different
 order; §6 here reconciles the two rather than overruling either.
 

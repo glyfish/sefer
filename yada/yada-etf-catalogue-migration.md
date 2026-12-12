@@ -8,7 +8,7 @@ measurement. Figures marked **(m)** were measured on 2026-11-29 against
 `financedatabase` 2.4.0, the live `.db/etf` store, and a 32,270-row prototype built in
 `yada_dev` and dropped afterwards. Where this disagrees with
 [yada-fred-etf-postgres-design.md](yada-fred-etf-postgres-design.md) §4.2 or
-[../yada/data-store-etf.md](../yada/data-store-etf.md), those predate the package pin and
+[data-store-etf.md](data-store-etf.md), those predate the package pin and
 this document wins; step 8 fixes them.
 
 No migration is written yet. Two decisions remain open (§Open), one of which changes the
@@ -718,7 +718,7 @@ vocabulary-freshness test still asserts ETF gets no rows; `.db/etf` gone or arch
 
 ### 4.8 Docs, in this branch
 
-Rewrite [../yada/data-store-etf.md](../yada/data-store-etf.md): no `mic`, `summary`,
+Rewrite [data-store-etf.md](data-store-etf.md): no `mic`, `summary`,
 `delisted`, `region` or `country` in its schema table; "~36,500 funds" is now 32,270; and
 **(m)** its US exchange set (`ASE, NCM, NIM, NMS, NYQ, PCX, PNK`) selects 3,874 rows where
 the US MIC set selects 6,894 — it misses 44% of the US universe, and `ASE` and `NIM` do
@@ -927,7 +927,7 @@ resolved in §5.
 Lower-stakes and deferrable: whether `mic`/`region`/`delisted` widen cache metadata
 (§4.4); whether `.db/etf` is tarballed before deletion, since it is the only copy of the
 snapshot the design doc's numbers were measured against; and what form the SSE 1 MiB
-entry in [../yada/bugs.md](../yada/bugs.md) takes — the ETF *defect* is fixed by the
+entry in [bugs.md](bugs.md) takes — the ETF *defect* is fixed by the
 windowing in §8, but the 1 MiB per-event cap is a standing constraint on all 32 of
 meida's SSE tools, only two of which (FRED, Tiingo) have been sized against it.
 
@@ -1001,7 +1001,7 @@ session's cached `tools/list` will not show the new tools.
   across 13 fields and **none of the twelve besides `adj_close` are read** anywhere in
   yada's agentic or plot path — `volume`'s only hits are the unrelated `backtrader`
   schema. A `date` + `adj_close` projection is 43 bytes, so the same 1 MiB holds ~24,385
-  rows instead of ~3,970. Filed as §6 of [meida-todo.md](meida-todo.md), because it is an
+  rows instead of ~3,970. Filed as §6 of [../meida/meida-todo.md](../meida/meida-todo.md), because it is an
   opt-in argument on a *published* tool and therefore meida's change, not yada's.
 - **A picker App binding for ETF.** This pass stops at `search_etf`/`describe_etf` plus
   the FRED-only clause. When the deferred add-series view is picked up, generalise the

@@ -24,7 +24,7 @@ deliberate decision about whether it belongs in the same stores or gets its own.
 | Voteview | Panel → derived series | ✅ Mostly (needs reduction) |
 | Clio-Infra | Time series (historical) | ✅ Directly (Excel loader) |
 | FRED/BLS overlap | — (reconciliation task) | n/a |
-| Polymarket | Bounded probability series, each ending in a resolved label | ✅ Mostly — the lifecycle objection was wrong ([research](polymarket-event-probabilities.md)) |
+| Polymarket | Bounded probability series, each ending in a resolved label | ✅ Mostly — the lifecycle objection was wrong ([research](../meida/polymarket-event-probabilities.md)) |
 | LittleSis | Graph (entities + relationships) | ❌ Not time series |
 | Congress.gov | Text + cosponsorship graph | ❌ RAG + graph reduction |
 | Seshat (cliodynamics) | Polities with dated attributes | ❌ Not time series (graph/RAG) |
@@ -133,7 +133,7 @@ republishes selected BIS property-price and credit-gap series.
 
 > **Status: research done (2026-09-26); verdict feasible but narrow.** Full
 > evaluation in
-> [polymarket-event-probabilities.md](polymarket-event-probabilities.md) — the
+> [../meida/polymarket-event-probabilities.md](../meida/polymarket-event-probabilities.md) — the
 > price and its wedges, the census, discovery and monitoring, the schema, a staged
 > plan and what not to build. This entry is the summary; that document is the
 > decision. **Read it before building anything here.**
@@ -549,7 +549,7 @@ the sequence below is the working roadmap.
    different reason than expected — the prices at a multi-year horizon are quoted
    rather than traded (median executable depth $199 bid within a cent). Build the
    labelled calibration corpus and a short-horizon watchlist; not an SDT driver.
-   See [polymarket-event-probabilities.md](polymarket-event-probabilities.md) and §3.
+   See [../meida/polymarket-event-probabilities.md](../meida/polymarket-event-probabilities.md) and §3.
 
    → **Milestone:** with CDC + Voteview + Clio-Infra + Polymarket there is enough
    data to stand up the **trading analysis pipeline (yada)** and begin the **SDT
@@ -573,7 +573,7 @@ the sequence below is the working roadmap.
 | **Demographic (SDT)** | Clio-Infra | historical backbone (§9); Excel loader, no API |
 | **Demographic (SDT)** | FBI Crime Data Explorer | **done** — live client + catalog; supplies the instability outcome *and* enforcement stance (clearance rates) and capacity (officer counts) |
 | **Demographic (SDT)** | Congress.gov | cosponsorship + Record text + policy→sector; key + graph/NLP — **lit review first** |
-| **Other** | Polymarket | forward-looking event probabilities; **researched** — feasible but narrow, calibration corpus first ([research](polymarket-event-probabilities.md), §3) |
+| **Other** | Polymarket | forward-looking event probabilities; **researched** — feasible but narrow, calibration corpus first ([research](../meida/polymarket-event-probabilities.md), §3) |
 | **Other** | LittleSis | corporate/ownership graph; **lit review first** (§4) |
 | **Other** | Seshat (cliodynamics) | separate research project (§6) |
 | **Other** | CMS (Medicaid · ACA · NHE) | 3 series only; no client needed — **mostly skip** (§10) |

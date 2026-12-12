@@ -529,7 +529,7 @@ Nothing is lost by leaving it in place meanwhile: it is behind no tool yet, and 
 `fred` store still serves `FredDataInfoAgent` — and, less obviously,
 `series_metadata.catalog_metadata("fred", ...)`, which copies four fields out of Chroma into
 every FRED cache row. That second consumer means retiring Chroma is a cutover, not an agent
-swap; the order is in [../yada/data-store-fred.md](../yada/data-store-fred.md).
+swap; the order is in [data-store-fred.md](data-store-fred.md).
 
 ### Decided: yada owns the download, because presentation drives it
 
@@ -680,7 +680,7 @@ those three are raw acquisition artefacts, not a serving path.
    does not use it: `survey.yaml` joins `overview.txt` with per-survey `.series` stats and the
    fetch manifest, because the MCP version carries two fields where the catalogue needs ten.
    **Designed 2026-11-22, then deferred** — see
-   [bls-catalogue-over-mcp.md](bls-catalogue-over-mcp.md) for the measured inventory, the
+   [../planning/bls-catalogue-over-mcp.md](../planning/bls-catalogue-over-mcp.md) for the measured inventory, the
    two-tool contract and why `series_catalog` is the wrong target. Deferred until FRED is
    working over yada's MCP and the other stores have been worked through.
 4. **FRED — superseded, not migrated.** meida's catalogue is 220,401 series in 944 categories
@@ -952,7 +952,7 @@ The thing this section was raised about is now actually removed, not just supers
 
 **Still open: meida's half.** The exporter that produced the YAML is intact there
 (`notebooks/fred/utils.py`, 144 of 454 lines) along with 206 MB of `series_data/`. The
-file list is written up in [`meida-fred-export-removal.md`](meida-fred-export-removal.md)
+file list is written up in [`meida-fred-export-removal.md`](../meida/meida-fred-export-removal.md)
 and is **not** a pure deletion: the eight `categories/*.ipynb` notebooks turned out to be
 hand-written explorations of FRED's category tree that merely *end* with an export call,
 so retiring the exporter means editing nine notebooks rather than deleting them. That
@@ -1252,7 +1252,7 @@ namespace change against the real database rather than only in code. 612 tests p
 
 Restart Goose (or toggle the meida extension) to pick up the new names: `tools.listChanged`
 is false, so a running session still holds the old `tools/list`. See §7 of
-[meida-todo.md](meida-todo.md) for the meida side.
+[../meida/meida-todo.md](../meida/meida-todo.md) for the meida side.
 
 ### Also found: `alpaca` has the same problem, unfixed
 

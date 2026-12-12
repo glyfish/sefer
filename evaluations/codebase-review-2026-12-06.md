@@ -20,7 +20,7 @@ An independent review of the `gly.fish` workspace at the `yada` MCP cutover mile
 | `navi` | Shared library (`lib`, 15.1k Python LOC, 36 modules) | Reusable math/stats models, hypothesis tests, trading metrics, and matplotlib plotting primitives (`gly.fish.mplstyle`). Declares the shared scientific stack (`navi/pyproject.toml`) so consumers do not drift. |
 | `meida` | Data-access MCP API (39.8k Python LOC, 915 passing tests) | MCP 2.x data server (32 tools over SSE on `:8080`), 7 async vendor HTTP/XML clients (FRED, de-vendored ETF/Tiingo, BLS, BIS, CDC Socrata, CDC WONDER, FBI CDE), plus Postgres `time_series_source` (11.6k stored series: WONDER, NVSR, Voteview, Clio-Infra) and `series_catalog` (14k unified discovery rows). |
 | `yada` | Analysis pipeline & public MCP surface (31.2k Python LOC) | Public MCP 2.x server (23 tools + 3 interactive MCP App UIs for Goose), Postgres catalogues (**854k FRED series** + 58k LLM-clustered subcategories, **32k ETFs**), Postgres `time_series_cache` & `time_series_reports`, ChromaDB RAG over indexed GitHub repos (415k chunks) & research library (4.9k chunks), and the dormant `backtrader` trading schema (`backtest`/`paper`/`live`). |
-| `sefer` | Institutional memory (43 tracked docs + private research note) | Cross-repo ADRs, conventions, data-source API references, bug ledger, and plans — plus the `brain` dev-only stdio MCP server design ([brain/mcp-design.md](../brain/mcp-design.md)). |
+| `sefer` | Institutional memory (43 tracked docs + private research note) | Cross-repo ADRs, conventions, data-source API references, bug ledger, and plans — plus the then-proposed `brain` dev-only stdio MCP design (`brain/mcp-design.md`, since retired in favor of [moach/design.md](../moach/design.md)). |
 | `datagrip` | SQL audit scratchpad | Inspection queries for `yada` FRED tables (`datagrip/yada/fred_overview.sql`) and `meida` catalog/source tables (`datagrip/yada/media_overview.sql`). |
 | `website` | Legacy 2018 Jekyll blog | Original `gly.fish` posts on Monte Carlo / Markov chains (untouched since 2018; 0 Claude commits). |
 
@@ -30,7 +30,7 @@ Reading across the code, data pipelines, and [planning/](../planning/) + `resear
 
 1. **Socio-Economic / Cliometrics Research ("Structural Demographic Theory" & *The Enforcement Cycle*)**: Cross-source empirical modeling combining historical macro/institutional data (Clio-Infra 1500–2018, Voteview polarization, FBI CDE crime/enforcement/arrests, CDC WONDER/NVSR mortality, FRED/BLS/BIS) into a quantitative feedback-loop model of elite overproduction, enforcement hysteresis, and urban cycles ([structural-demographic-theory.md](../planning/structural-demographic-theory.md), `research/enforcement-cycle.md`).
 2. **Algorithmic Mean-Reversion Trading Pipeline**: Developing cointegrated pairs/triples models in `alef` → graduating code to `navi` → LLM-assisted candidate screening (*"the LLM proposes, statistics dispose"*, [llm-pairs-triples-screening.md](../planning/llm-pairs-triples-screening.md)) → running strategies through `yada`'s `backtest → paper → live` promotion pipeline (`yada/apps/backtrader/db/trading_db.py`).
-3. **Short-Horizon Prediction-Market Calibration**: A 50k-market settled corpus across Polymarket/Kalshi/IEM (prototyped in `meida/notebooks/prediction_markets/`) pivoted toward ≤30-day watchlists and Kalshi macro settlement benchmarks ([polymarket-event-probabilities.md](../planning/polymarket-event-probabilities.md)).
+3. **Short-Horizon Prediction-Market Calibration**: A 50k-market settled corpus across Polymarket/Kalshi/IEM (prototyped in `meida/notebooks/prediction_markets/`) pivoted toward ≤30-day watchlists and Kalshi macro settlement benchmarks ([polymarket-event-probabilities.md](../meida/polymarket-event-probabilities.md)).
 
 ### Milestone Reached (2026-12-05 / 2026-12-06)
 
@@ -52,7 +52,7 @@ The **`yada` MCP cutover** has crossed its functional gate:
 
 ### Standout Engineering Strengths
 
-- **Fail-safe provenance architecture (`yada`)**: Proving experimentally why prompts, JSON schemas, and Goose Stop hooks fail *open* ([yada-mcp-migration-plan.md](../planning/yada-mcp-migration-plan.md) §5.2–5.4) and locking in **id-passing + server-side chart rendering + MCP Apps** is strong applied AI systems engineering.
+- **Fail-safe provenance architecture (`yada`)**: Proving experimentally why prompts, JSON schemas, and Goose Stop hooks fail *open* ([yada-mcp-migration-plan.md](../yada/yada-mcp-migration-plan.md) §5.2–5.4) and locking in **id-passing + server-side chart rendering + MCP Apps** is strong applied AI systems engineering.
 - **Empirical data engineering (`meida` & `yada`)**: Clean wire-vs-contract model separation (`clients/models/` vs `mcp_server/responses/`), schema-derived `Literal` CDC facets preventing SoQL hallucination (`meida/mcp_server/cdc_query.py`), custom `_etf_dehyphen` Postgres FTS, `DISTINCT ON` + window-function cross-listing aggregation (`yada/mcp_server/etf_tools.py`), and reconciled FRED tree crawling with p95 recency cutoffs (`yada/apps/agentic/db/fred_discovery.py`).
 - **Zero-build MCP App UI testing (`yada`)**: Executing the actual inline MCP App JavaScript against a stub DOM under `pytest` (`yada/tests/unit/app_page_harness.py`) with reverse-engineered Goose `app.asar` wire compatibility is clever and practical.
 - **Statistical & plotting craft (`alef` & `navi`)**: The August 2026 quant bug-fix wave and November 2026 twin-axis/stack layout work (`navi/lib/plots/comp/plot_utils.py`) show real mathematical and visual discipline.
@@ -106,11 +106,11 @@ Verified directly against code on 2026-12-06 and not yet tracked in [yada/bugs.m
 
 ## 4. Deep Dive: Fail-Safe Server-Side Rendering
 
-In traditional web development, "server-side rendering" means generating HTML on a server for speed or SEO. In `gly.fish` — specifically [yada-mcp-migration-plan.md](../planning/yada-mcp-migration-plan.md) §5.2–5.4 and `yada/mcp_server/series_tools.py:1-25` — it means something sharper: **making data fabrication structurally impossible rather than merely asking the model not to do it.**
+In traditional web development, "server-side rendering" means generating HTML on a server for speed or SEO. In `gly.fish` — specifically [yada-mcp-migration-plan.md](../yada/yada-mcp-migration-plan.md) §5.2–5.4 and `yada/mcp_server/series_tools.py:1-25` — it means something sharper: **making data fabrication structurally impossible rather than merely asking the model not to do it.**
 
 ### Why "Fail-Safe" vs. "Fail-Open" Matters
 
-When the custom LangGraph orchestrator (whose `passthrough` node forbade the router LLM from rewriting tool output) was replaced by a general-purpose MCP client (Goose), that guardrail disappeared. The live experiments in [yada-mcp-migration-plan.md](../planning/yada-mcp-migration-plan.md) §5.2 proved that **every model-facing guardrail fails open**:
+When the custom LangGraph orchestrator (whose `passthrough` node forbade the router LLM from rewriting tool output) was replaced by a general-purpose MCP client (Goose), that guardrail disappeared. The live experiments in [yada-mcp-migration-plan.md](../yada/yada-mcp-migration-plan.md) §5.2 proved that **every model-facing guardrail fails open**:
 
 - **Prompting / web search fails open:** Asked for Tennessee population 2004–2024, Goose found a link to FRED `TNPOP`, never fetched it, and emitted a 21-row table with linear `+0.05M/yr` interpolation between two Census anchors — carrying an authoritative FRED citation it never read.
 - **JSON schemas fail open:** Requiring a `source_cache_id` field created fabrication pressure — the model invented `cache_00000000` to satisfy the regex and emitted rows anyway.

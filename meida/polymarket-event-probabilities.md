@@ -999,11 +999,11 @@ shows as open, so a document-store hit returns 0.37 for something that settled a
 ### Where: a live client with a file catalogue. No Postgres.
 
 This is the FRED/BIS/FBI pattern, and it follows from the stack's own rule.
-[time-series-source.md](../meida/time-series-source.md) stores only what cannot be
+[time-series-source.md](time-series-source.md) stores only what cannot be
 fetched per request; Polymarket's history is permanent upstream at the
 granularity that matters, so a `time_series_source` copy would be a cache that
 goes stale for nothing. And per
-[series-catalog.md](../meida/series-catalog.md), live-API sources keep **file**
+[series-catalog.md](series-catalog.md), live-API sources keep **file**
 catalogues feeding the document store rather than `series_catalog` rows — CDC's
 live Socrata rows are the acknowledged exception, not the pattern.
 
@@ -1569,9 +1569,9 @@ Alternatives: [Kalshi API docs](https://docs.kalshi.com/welcome) ·
 [Iowa Electronic Markets](https://iemweb.biz.uiowa.edu/) ·
 [Treasury par yield curve](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/)
 
-Stack references: [architecture.md](../meida/architecture.md) ·
-[series-catalog.md](../meida/series-catalog.md) ·
-[time-series-source.md](../meida/time-series-source.md) ·
-[FBI reference](../meida/api/fbi.md) ·
-[structural-demographic-theory.md](structural-demographic-theory.md) ·
-[data-sources-backlog.md](data-sources-backlog.md)
+Stack references: [architecture.md](architecture.md) ·
+[series-catalog.md](series-catalog.md) ·
+[time-series-source.md](time-series-source.md) ·
+[FBI reference](api/fbi.md) ·
+[../planning/structural-demographic-theory.md](../planning/structural-demographic-theory.md) ·
+[../planning/data-sources-backlog.md](../planning/data-sources-backlog.md)

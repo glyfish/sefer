@@ -10,12 +10,17 @@ across `meida`, `yada`, `alef`, and `navi`. Start with
   how work flows between them. This is what each repo's `CLAUDE.md` imports.
 - **[conventions.md](conventions.md)** — shared doc, code, and workflow conventions.
 - **[known-issues.md](known-issues.md)** — running log of deferred problems / rough edges.
-- **planning/** — cross-cutting designs that span repos:
+- **planning/** — overall, cross-cutting plans that span repos:
   [structural demographic theory](planning/structural-demographic-theory.md),
-  [pairs/triples screening](planning/llm-pairs-triples-screening.md), and the
-  [data-sources backlog](planning/data-sources-backlog.md).
-- **meida/ · yada/ · alef/ · navi/** — each repo's own docs (architecture and
-  reference material).
+  [pairs/triples screening](planning/llm-pairs-triples-screening.md),
+  [data-sources backlog](planning/data-sources-backlog.md),
+  [MCP integration](planning/mcp-integration.md),
+  [MCP 2.x upgrade](planning/mcp2-upgrade.md),
+  [BLS catalogue over MCP](planning/bls-catalogue-over-mcp.md), and
+  [concept registry](planning/concept-registry-over-data-sources.md).
+- **meida/ · yada/ · alef/ · moach/ · navi/** — each component's own docs (architecture,
+  component plans/todos, and reference material).
+- **evaluations/** — independent codebase and architecture reviews.
 
 ## Layout
 
@@ -24,10 +29,12 @@ sefer/
 ├── overview.md          system map (imported into every repo's CLAUDE.md)
 ├── conventions.md       shared conventions
 ├── known-issues.md      running log of deferred problems
-├── planning/            cross-cutting designs (Spans: multiple repos)
-├── meida/               architecture, api/ (data-source references)
-├── yada/                architecture, data-store-*
+├── planning/            overall cross-cutting plans (Spans: multiple repos)
+├── meida/               architecture, component plans/todos, api/ (data-source references)
+├── yada/                architecture, component plans/todos, bugs, data-store-*
 ├── alef/                architecture
+├── moach/               design for the Qwen-managed knowledge & metadata agent
+├── evaluations/         codebase and architecture reviews
 └── navi/                (docs as they arrive)
 ```
 

@@ -524,7 +524,7 @@ and 0.52 zeroes a working query.
 
 ## Corrections owed to other documents
 
-**[A]** `sefer/planning/yada-mcp-migration-plan.md` has two claims the audit overturned:
+**[A]** `sefer/yada/yada-mcp-migration-plan.md` has two claims the audit overturned:
 
 1. **§5.3 is not broken by uuid4 ids.** It passes `series_id`/`ticker` — Chroma *metadata*,
    re-derived identically on reload — and Postgres `cache_id`/`report_id`. No Chroma id is

@@ -7,7 +7,7 @@ repos on the date given.
 
 ## 1. Align the whole project on one `mcp` version — DONE
 
-**Done 2026-10-11, reconfirmed 2026-11-29.** Carried out from [mcp2-upgrade.md](mcp2-upgrade.md),
+**Done 2026-10-11, reconfirmed 2026-11-29.** Carried out from [../planning/mcp2-upgrade.md](../planning/mcp2-upgrade.md),
 which superseded the action list that was here.
 
 | repo | declared | installed |
@@ -123,7 +123,7 @@ default.
 ## 5. Revisit the concept registry over the data sources
 
 **Designed 2026-11-27, then deferred** — see
-[concept-registry-over-data-sources.md](concept-registry-over-data-sources.md) for the
+[../planning/concept-registry-over-data-sources.md](../planning/concept-registry-over-data-sources.md) for the
 measured inventory, the two-table design and why deriving a concept layer from the catalogs
 answers the wrong question. Deferred behind the same sequence as the BLS catalogue: document
 search first, then FRED over yada's MCP, then the other stores.
@@ -231,7 +231,7 @@ so the projection is worth having on either transport.
 
 ## 7. De-vendor the ETF price tools — DONE in meida
 
-**Done 2026-11-29.** The other half of §7 in [yada-todo.md](yada-todo.md), which has the
+**Done 2026-11-29.** The other half of §7 in [../yada/yada-todo.md](../yada/yada-todo.md), which has the
 owner's rule in full: Tiingo is the *current* provider, picked because it is free and lets
 development proceed, and nothing may encode it. The rule is now in
 [conventions.md](../conventions.md) and meida's `CLAUDE.md`.
@@ -263,7 +263,7 @@ meida no longer serves the old names, so yada's ETF path fails with `Unknown too
 these are updated: `SERIES_SOURCE_SPECS` in `series_fetch.py`, the `by_name[...]` lookups and
 prompt text in `time_series_data_fetcher_agent.py`, and `CachingTiingoTool.name`. A running
 Goose also needs restarting (or the meida extension toggled), since `tools.listChanged` is
-false and it holds the old `tools/list`. See [yada-todo.md](yada-todo.md) §7.
+false and it holds the old `tools/list`. See [../yada/yada-todo.md](../yada/yada-todo.md) §7.
 
 ### Related
 

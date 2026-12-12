@@ -11,7 +11,7 @@ partly wrong, but is still the only store any agent actually queries. This docum
 requires.
 
 See [architecture.md](architecture.md) for how this fits the wider system, and
-[../planning/yada-todo.md](../planning/yada-todo.md) §5 for the cutover's remaining work.
+[yada-todo.md](yada-todo.md) §5 for the cutover's remaining work.
 
 ---
 
@@ -239,7 +239,7 @@ SELECT series_id, 34111 FROM fred_series WHERE series_id LIKE 'ALLQ%';
 
 — which leaves **1,000 series in no category**, the one thing this did not settle. They are
 unreachable by browsing and still resolvable by id. Tracked in
-[../planning/yada-todo.md](../planning/yada-todo.md) §5.
+[yada-todo.md](yada-todo.md) §5.
 
 ### Shape of the tree
 
@@ -404,7 +404,7 @@ withheld 80% of the catalogue. See section 4.5 of the procedure.
 it can be re-run against the live tree at no cost.
 
 The procedure, both prompts verbatim, and the rule-by-rule rationale are written up in
-[../planning/yada-fred-subcategory-procedure.md](../planning/yada-fred-subcategory-procedure.md)
+[yada-fred-subcategory-procedure.md](yada-fred-subcategory-procedure.md)
 — it is specified for **meida** to own, since meida is where vendor catalogues belong.
 
 ### Why a script here, and not only a notebook

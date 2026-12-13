@@ -1,6 +1,6 @@
 # moach — Qwen-Managed Knowledge & Metadata Agent
 
-**Status:** proposed, 2026-12-12.
+**Status:** active (Slice 1 in progress, 2026-12-13).
 
 **Spans:** `moach` (new standalone sibling repo `~/Develop/gly.fish/moach`), reading `sefer`, `meida`, `yada`, `alef`, and `navi` read-only.
 
@@ -67,9 +67,9 @@ flowchart LR
 
 ### Tiered Model Roles (Configured Per Role)
 
-- **Planner / Router (`MOACH_PLANNER_MODEL`):** Fast Qwen model (e.g., `qwen3:14b` or `qwen3:30b-a3b` MoE) with **`thinking: false`** and JSON Schema constrained decoding for low-latency structured `RetrievalPlan` generation.
-- **Synthesizer / Drift Auditor (`MOACH_SYNTH_MODEL`):** Stronger Qwen model (e.g., `qwen3:32b`) with **`thinking: true`** for grounded multi-chunk synthesis and semantic doc-vs-diff drift auditing.
-- **Embeddings (`MOACH_EMBED_MODEL`):** Local Qwen embeddings (`qwen3-embedding`), benchmarkable against alternatives without schema changes.
+- **Planner / Router (`MOACH_PLANNER_MODEL`, default `qwen3:14b`):** Dense `qwen3:14b` with **`reasoning_effort: "none"`** (Ollama's `/v1/chat/completions` layer silently ignores native `think: false`, so OpenAI's `reasoning_effort` parameter is required) and JSON Schema constrained decoding for fast, reliable `RetrievalPlan` generation. Live testing on `yada`'s 23-tool MCP surface confirmed `qwen3:14b` matches `qwen3:32b` orchestration quality at ~2× the speed, while `qwen3:30b` (30B-A3B MoE) dropped edge-case tool fidelity despite higher tok/s.
+- **Synthesizer / Drift Auditor (`MOACH_SYNTH_MODEL`, default `qwen3:14b`, optional `qwen3:32b`):** Configurable per call with reasoning enabled for grounded multi-chunk synthesis and semantic doc-vs-diff drift auditing.
+- **Embeddings (`MOACH_EMBED_MODEL`, default `qwen3-embedding:4b` at `1024` MRL dims):** Stored in decoupled `chunk_embeddings` (1024 dims fits cleanly inside `pgvector`'s 2,000-dim HNSW `vector` cap, with client-side Matryoshka truncation + L2 normalization fallback if the server returns full 2,560 dims).
 - **Reranker (`MOACH_RERANK_MODEL`, optional toggle):** Local cross-encoder (`Qwen3-Reranker` or compatible) applied after RRF and toggled on/off in `moach eval`.
 
 ### Environment & Ports
@@ -83,6 +83,134 @@ flowchart LR
 ## 3. PostgreSQL Data Model
 
 One database holds structured chunks, hybrid search indexes, bi-temporal validity, deterministic traceability edges, verified query examples, and full agent execution traces.
+
+### Table Relationships
+
+```mermaid
+erDiagram
+    documents ||--o{ chunks : "contains"
+    documents |o--o{ documents : "superseded_by"
+    chunks ||--o{ chunk_embeddings : "embedded per model"
+    documents |o--o{ entities : "optional doc_id"
+    entities ||--o{ edges : "src_entity_id"
+    entities ||--o{ edges : "dst_entity_id"
+    chunks |o--o{ edges : "source_chunk_id"
+
+    documents {
+        uuid doc_id PK
+        text workspace
+        text source_type
+        text uri UK
+        text content_hash
+        text visibility
+        timestamptz valid_from
+        timestamptz valid_to
+        timestamptz source_updated_at
+    }
+
+    chunks {
+        uuid chunk_id PK
+        uuid doc_id FK
+        int chunk_index
+        text heading_path
+        int line_start
+        int line_end
+        tsvector tsv
+    }
+
+    chunk_embeddings {
+        uuid chunk_id PK
+        text model_name PK
+        int dims
+        vector embedding
+    }
+
+    entities {
+        uuid entity_id PK
+        text workspace
+        text entity_type
+        text canonical_key
+        uuid doc_id FK
+        jsonb metadata
+    }
+
+    edges {
+        uuid edge_id PK
+        uuid src_entity_id FK
+        uuid dst_entity_id FK
+        text rel_type
+        timestamptz valid_from
+        timestamptz valid_to
+        uuid source_chunk_id FK
+        jsonb metadata
+    }
+
+    sync_cursors {
+        text source_key PK
+        text cursor_value
+        timestamptz updated_at
+    }
+
+    query_examples {
+        uuid example_id PK
+        text workspace
+        text question
+        jsonb plan_json
+        vector embedding
+    }
+
+    agent_traces {
+        uuid trace_id PK
+        text operation
+        text workspace
+        jsonb models
+        jsonb plan_json
+        text status
+    }
+```
+
+Key design points of the relational layout:
+
+- **Search layer (`documents` -> `chunks` -> `chunk_embeddings`):** Only narrative/searchable sources (`sefer` Markdown sections and git commit summaries) live in `documents` and `chunks`. Decoupling `chunk_embeddings` by `(chunk_id, model_name)` lets multiple embedding models coexist for re-embedding and benchmarking.
+- **Graph layer (`entities` <-> `edges`):** Code files, Python symbols, and future requirements do **not** bloat `documents` or `chunks` — they live as lightweight rows in `entities` (`doc_id` is `NULL`). Docs and commits exist in *both* layers, linked via `entities.doc_id`.
+- **Section-level edge provenance (`edges.source_chunk_id`):** Every edge extracted from a Markdown section or commit points back to the exact `chunk_id` that asserted it. That lets `moach impact` and `moach check` pinpoint the exact `heading_path` and `Lstart-Lend` line range — and lets `moach sync` cleanly delete stale edges whenever a single doc is edited.
+
+### How `entities` and `edges` Connect
+
+```mermaid
+flowchart LR
+    DOC1["doc\nsefer:yada/architecture.md\n(engineering · has doc_id)"]
+    DOC2["doc\nsefer:yada/mcp-auth.md\n(engineering · has doc_id)"]
+    FILE["code_file\nyada:mcp_server/server.py\n(engineering · exists=true)"]
+    SYM["code_symbol\nyada:mcp_server/server.py::build_server\n(engineering)"]
+    COMMIT["commit\ngit:yada:5df624d\n(changelog · has doc_id)"]
+    REQ["requirement\nREQ-RISK-04\n(Slice 3 / flat files)"]
+    REQ_OLD["requirement\nREQ-RISK-01\n(superseded)"]
+
+    DOC1 -->|"links_to\n(source_chunk_id, target_exists)"| DOC2
+    DOC1 -->|"describes\n(source_chunk_id or # @doc)"| FILE
+    SYM -->|"defined_in\n(AST parse)"| FILE
+    FILE -->|"modified_in\n(valid_from = commit date)"| COMMIT
+    FILE -->|"implements\n(# @req / # @implements)"| REQ
+    FILE -->|"verifies\n(# @verifies / test # @req)"| REQ
+    REQ -.->|"supersedes\n(bi-temporal)"| REQ_OLD
+```
+
+| `rel_type` | `src` -> `dst` | Created by | Carries | Used by |
+| --- | --- | --- | --- | --- |
+| `links_to` | `doc` -> `doc` | `markdown` loader | `source_chunk_id`, `metadata.target_exists` | `moach check` (broken links), graph expansion |
+| `describes` | `doc` -> `code_file` | `markdown` backtick citations & `code_traces` `# @doc` | `source_chunk_id` (doc section), `metadata.from_comment` | `moach impact`, `STALE_WARNING`, `moach check` (missing code citations) |
+| `defined_in` | `code_symbol` -> `code_file` | `code_traces` Python AST | line number in symbol `metadata` | symbol-to-file resolution & future symbol impact |
+| `modified_in` | `code_file` -> `commit` | `git_commits` loader | `valid_from` (commit timestamp), `source_chunk_id`, `metadata.status` | `STALE_WARNING`, recent-change lookups |
+| `implements` | `code_file` -> `requirement` | `code_traces` `# @req` / `# @implements` | `metadata.trace_line` | `moach impact`, `moach check` (uncovered requirements), `moach audit` |
+| `verifies` | `code_file` -> `requirement` | `code_traces` `# @verifies` or test-file `# @req` | `metadata.trace_line` | test coverage & `moach impact` |
+| `supersedes` | `doc`/`requirement` -> older one | Slice 3 / front matter | `valid_from` / `valid_to` | temporal filtering (`only_current=true`) |
+
+How the core deterministic features walk these edges:
+
+1. **`STALE_WARNING` on `search` / `ask`:** Starts at a retrieved `doc`, follows `doc --describes--> code_file --modified_in--> commit`, and warns whenever `max(modified_in.valid_from) > doc.source_updated_at`.
+2. **`moach impact <repo> <git_ref>`:** Takes changed paths from `git diff`, matches their `code_file` entities, walks *backwards* over `describes` (using `source_chunk_id` to report the exact Markdown heading and line range) and *forwards* over `implements` / `verifies` to list impacted requirements.
+3. **`moach check`:** Inspects `links_to` where `target_exists = false`, `describes` pointing to a `code_file` with `exists != true`, and active `requirement` entities with zero incoming `implements` edges.
 
 ### Core Tables
 
@@ -154,7 +282,7 @@ CREATE TABLE edges (
     edge_id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     src_entity_id   UUID NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE,
     dst_entity_id   UUID NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE,
-    rel_type        TEXT NOT NULL,                   -- 'links_to', 'describes', 'modified_in', 'implements', 'verifies', 'supersedes'
+    rel_type        TEXT NOT NULL,                   -- 'links_to', 'describes', 'defined_in', 'modified_in', 'implements', 'verifies', 'supersedes'
     valid_from      TIMESTAMPTZ,
     valid_to        TIMESTAMPTZ,
     source_chunk_id UUID REFERENCES chunks(chunk_id) ON DELETE SET NULL,
@@ -188,6 +316,13 @@ CREATE TABLE agent_traces (
     tokens_out       INT,
     stage_timings_ms JSONB,
     status           TEXT NOT NULL
+);
+
+-- 8. Incremental loader watermarks (e.g. latest indexed git HEAD SHA per repo)
+CREATE TABLE sync_cursors (
+    source_key   TEXT PRIMARY KEY,
+    cursor_value TEXT NOT NULL,
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ```
 
